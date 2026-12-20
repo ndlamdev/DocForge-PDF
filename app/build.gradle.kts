@@ -1,3 +1,14 @@
+import java.util.Properties
+import java.io.FileInputStream
+
+// Đọc thông tin từ keystore.properties
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -12,15 +23,42 @@ android {
     defaultConfig {
         applicationId = "website.lamnd.docforgepdf"
         minSdk = 29
-        targetSdk = 35
         versionCode = 1
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            if (keystorePropertiesFile.exists()) {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            // 1. Gán cấu hình ký số
+            signingConfig = signingConfigs.getByName("release")
+
+            // 2. Bật R8: thu nhỏ code, làm rối mã (obfuscate) và tối ưu hiệu năng Compose
+            isMinifyEnabled = true
+
+            // 3. Xóa các tài nguyên (ảnh, xml, string...) không dùng tới
+            isShrinkResources = true
+
+            // 4. Tắt chế độ debug
+            isDebuggable = false
+
+            // 5. File quy tắc giữ lại class/code không bị R8 xóa nhầm
+            proguardFiles(
+                "proguard-rules.pro"
+            )
+
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")

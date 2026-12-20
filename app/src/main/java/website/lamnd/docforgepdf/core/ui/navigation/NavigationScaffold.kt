@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -25,6 +24,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import website.lamnd.docforgepdf.ui.editor.EditorScreen
+import website.lamnd.docforgepdf.ui.organizer.OrganizerScreen
+import website.lamnd.docforgepdf.ui.scanner.ScannerScreen
+import website.lamnd.docforgepdf.ui.splitmerge.MergeScreen
+import website.lamnd.docforgepdf.ui.splitmerge.SplitMergeScreen
+import website.lamnd.docforgepdf.ui.splitmerge.SplitScreen
 
 @Composable
 fun NavigationScaffold(
@@ -37,7 +42,8 @@ fun NavigationScaffold(
         bottomBar = {
             NavigationBar {
                 NavRoute.bottomNavItems.forEach { item ->
-                    val selected = currentRoute == item.route
+                    val selected = currentRoute == item.route ||
+                            (item.route == NavRoute.SplitMerge.route && (currentRoute == NavRoute.Merge.route || currentRoute == NavRoute.Split.route))
                     NavigationBarItem(
                         selected = selected,
                         onClick = {
@@ -77,19 +83,28 @@ fun NavigationScaffold(
                 PlaceholderScreen(title = "Home", subtitle = "Recent Files & Quick Actions")
             }
             composable(NavRoute.Scanner.route) {
-                website.lamnd.docforgepdf.ui.scanner.ScannerScreen()
+                ScannerScreen()
             }
             composable(NavRoute.Organizer.route) {
-                PlaceholderScreen(title = "Organizer", subtitle = "Reorder, Rotate & Remove Pages")
+                OrganizerScreen()
             }
             composable(NavRoute.SplitMerge.route) {
-                PlaceholderScreen(title = "Split & Merge", subtitle = "Combine or Split PDF Documents")
+                SplitMergeScreen(
+                    onNavigateToMerge = { navController.navigate(NavRoute.Merge.route) },
+                    onNavigateToSplit = { navController.navigate(NavRoute.Split.route) }
+                )
+            }
+            composable(NavRoute.Merge.route) {
+                MergeScreen(onBack = { navController.popBackStack() })
+            }
+            composable(NavRoute.Split.route) {
+                SplitScreen(onBack = { navController.popBackStack() })
             }
             composable(NavRoute.Converter.route) {
                 PlaceholderScreen(title = "Converter", subtitle = "Convert Images, Text & Office Docs to PDF")
             }
             composable(NavRoute.Editor.route) {
-                PlaceholderScreen(title = "Editor", subtitle = "Edit & Annotate PDFs")
+                EditorScreen()
             }
         }
     }

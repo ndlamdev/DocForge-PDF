@@ -16,3 +16,8 @@ local.properties
 /.kotlin/
 /.idea/
 /.agent/
+/keys/
+/keystore.properties
+/.agents/
+/.claude/
+/skills-lock.json

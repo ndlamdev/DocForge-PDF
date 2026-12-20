@@ -2,6 +2,7 @@ package website.lamnd.docforgepdf.ui.scanner
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Environment
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -191,9 +192,10 @@ class ScannerViewModel : ViewModel() {
                     fileNameInput
                 }
 
-                val pdfDir = File(context.filesDir, "scanned_pdfs")
-                if (!pdfDir.exists()) pdfDir.mkdirs()
-                val outputFile = File(pdfDir, finalFileName)
+                val root = Environment.getExternalStorageDirectory()
+                val appFolder = File(root, "DocForgePDF")
+
+                val outputFile = File(appFolder, finalFileName)
 
                 _uiState.value = currentState.copy(
                     isExporting = true,

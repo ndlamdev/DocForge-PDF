@@ -10,10 +10,10 @@ import kotlin.math.max
 import androidx.core.graphics.createBitmap
 
 data class QuadPoints(
-    val topLeft: Offset = Offset(0.08f, 0.05f),
-    val topRight: Offset = Offset(0.92f, 0.05f),
-    val bottomRight: Offset = Offset(0.92f, 0.95f),
-    val bottomLeft: Offset = Offset(0.08f, 0.95f)
+    val topLeft: Offset = Offset(0.11f, 0.05f),
+    val topRight: Offset = Offset(0.89f, 0.05f),
+    val bottomRight: Offset = Offset(0.89f, 0.95f),
+    val bottomLeft: Offset = Offset(0.11f, 0.95f)
 ) {
     fun getPoint(index: Int): Offset = when (index) {
         0 -> topLeft

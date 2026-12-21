@@ -6,29 +6,31 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridCells.Adaptive
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,160 +45,255 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import website.lamnd.docforgepdf.core.data.local.saf.SafUriManager
-import website.lamnd.docforgepdf.core.pdf.PageItem
-import website.lamnd.docforgepdf.core.pdf.PdfOrganizerEngine
-import java.io.File
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import website.lamnd.docforgepdf.core.share.ProjectShareEngine
+import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
+import website.lamnd.docforgepdf.ui.common.component.AppEmptyState
+import website.lamnd.docforgepdf.ui.common.dialog.AppErrorDialog
+import website.lamnd.docforgepdf.ui.common.dialog.AppExportSuccessDialog
+import website.lamnd.docforgepdf.ui.common.dialog.AppExportingProgressDialog
+import website.lamnd.docforgepdf.ui.help.InputNameFileDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OrganizerScreen() {
+fun OrganizerScreen(
+    organizerViewModel: OrganizerViewModel = viewModel(),
+    onBack: () -> Unit = {},
+    onOpenDrawer: () -> Unit = {},
+    onOpenReader: (Uri) -> Unit = {}
+) {
     val context = LocalContext.current
-    var selectedFile by remember { mutableStateOf<File?>(null) }
-    var pages by remember { mutableStateOf<List<PageItem>>(emptyList()) }
+    val uiState by organizerViewModel.uiState.collectAsStateWithLifecycle()
+    val exportPdfState by organizerViewModel.exportState.collectAsStateWithLifecycle()
+    var showNameDialog by remember { mutableStateOf(false) }
 
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let {
-            val safManager = SafUriManager(context)
-            val tempFile = safManager.copyUriToTempFile(uri, "organizer_")
-            if (tempFile != null) {
-                selectedFile = tempFile
-                pages = PdfOrganizerEngine.loadPages(context, tempFile)
-            }
+            organizerViewModel.loadFile(context, it)
+        }
+    }
+
+    InputNameFileDialog(
+        show = showNameDialog,
+        title = "Xuất tệp PDF",
+        onConfirm = { outputName ->
+            showNameDialog = false
+            organizerViewModel.save(outputName)
+        },
+        onClose = { showNameDialog = false }
+    )
+
+    when (val state = exportPdfState) {
+        is OrganizerExportState.Idle -> {}
+        is OrganizerExportState.ExportSuccess -> {
+            AppExportSuccessDialog(
+                show = true,
+                pdfFile = state.pdfFile,
+                fileName = state.fileName,
+                pageCount = state.pageCount,
+                fileSize = state.fileSize,
+                onShare = { ProjectShareEngine.sharePdfFile(context, state.pdfFile) },
+                openFile = {
+                    val fileUri = Uri.fromFile(state.pdfFile)
+                    organizerViewModel.clear()
+                    onOpenReader(fileUri)
+                },
+                onDone = { organizerViewModel.clear() },
+                onDismiss = { organizerViewModel.clear() }
+            )
+        }
+
+        is OrganizerExportState.PdfExporting -> {
+            AppExportingProgressDialog(
+                show = true,
+                title = "Đang xuất tệp PDF...",
+                message = "Đang xuất tài liệu PDF. Vui lòng đợi..."
+            )
+        }
+
+        is OrganizerExportState.Error -> {
+            AppErrorDialog(
+                show = true,
+                title = "Lỗi xuất tệp!",
+                description = state.message,
+                onBackToMenu = onBack,
+                onClose = { organizerViewModel.clearExport() }
+            )
         }
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("PDF Page Organizer") },
+                title = { Text("Q/L trang PDF", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back"
+                        )
+                    }
+                },
                 actions = {
                     IconButton(onClick = { filePicker.launch("application/pdf") }) {
-                        Icon(imageVector = Icons.Rounded.FolderOpen, contentDescription = "Open PDF")
+                        Icon(imageVector = Icons.Rounded.FolderOpen, contentDescription = "Mở PDF")
                     }
-                    if (selectedFile != null && pages.isNotEmpty()) {
+                    (uiState as? OrganizerUiState.PdfLoaded)?.let {
                         IconButton(onClick = {
-                            val output = File(context.filesDir, "organized_${System.currentTimeMillis()}.pdf")
-                            val success = PdfOrganizerEngine.saveOrganizedPdf(selectedFile!!, pages, output)
-                            if (success) {
-                                Toast.makeText(context, "Saved organized PDF to ${output.name}", Toast.LENGTH_LONG).show()
-                            } else {
-                                Toast.makeText(context, "Failed to save PDF", Toast.LENGTH_SHORT).show()
-                            }
+                            showNameDialog = true
                         }) {
-                            Icon(imageVector = Icons.Rounded.Save, contentDescription = "Save PDF")
+                            Icon(
+                                imageVector = Icons.Rounded.Save,
+                                contentDescription = "Lưu PDF",
+                                tint = FeatureTheme.Organizer.primary
+                            )
                         }
+                    }
+                    IconButton(onClick = onOpenDrawer) {
+                        Icon(imageVector = Icons.Rounded.Menu, contentDescription = "Menu")
                     }
                 }
             )
-        }
+        },
     ) { innerPadding ->
-        if (selectedFile == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "No PDF Selected",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(onClick = { filePicker.launch("application/pdf") }) {
-                        Icon(imageVector = Icons.Rounded.FolderOpen, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Select PDF File")
+        when (val state = uiState) {
+            is OrganizerUiState.Idle -> {
+                AppEmptyState(
+                    icon = Icons.Rounded.Folder,
+                    title = "Chưa chọn file PDF nào",
+                    description = "Chọn file PDF để xem lưới trang, xoay góc hoặc xóa bớt trang",
+                    buttonText = "Chọn tệp PDF",
+                    onButtonClick = { filePicker.launch("application/pdf") },
+                    modifier = Modifier.padding(innerPadding)
+                )
+            }
+
+            is OrganizerUiState.PdfLoading -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator()
+                        Text(
+                            "Tạo hình thu nhỏ của trang...",
+                            modifier = Modifier.padding(top = 16.dp)
+                        )
                     }
                 }
             }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                Text(
-                    text = "File: ${selectedFile?.name} (${pages.size} pages)",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(16.dp)
-                )
 
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 130.dp),
-                    contentPadding = PaddingValues(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxSize()
+            is OrganizerUiState.PdfLoaded -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
                 ) {
-                    itemsIndexed(pages) { index, page ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(180.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, Color.Gray, RoundedCornerShape(8.dp))
-                                .background(Color.DarkGray)
-                        ) {
-                            if (page.thumbnailBitmap != null) {
-                                Image(
-                                    bitmap = page.thumbnailBitmap.asImageBitmap(),
-                                    contentDescription = "Page ${index + 1}",
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                            Row(
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Tệp: ${state.originalFileName} (${state.pages.size} trang)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = FeatureTheme.Organizer.primary
+                        )
+                    }
+
+                    LazyVerticalGrid(
+                        columns = Adaptive(minSize = 130.dp),
+                        contentPadding = PaddingValues(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        itemsIndexed(state.pages) { index, page ->
+                            Card(
                                 modifier = Modifier
-                                    .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
-                                    .background(Color.Black.copy(alpha = 0.6f))
-                                    .padding(4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .height(180.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                ),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                             ) {
-                                Text(
-                                    text = "${index + 1}",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                                Row {
-                                    IconButton(
-                                        onClick = {
-                                            val updated = pages.toMutableList()
-                                            val current = updated[index]
-                                            updated[index] = current.copy(rotationDegrees = (current.rotationDegrees + 90f) % 360f)
-                                            pages = updated
-                                        },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(imageVector = Icons.AutoMirrored.Rounded.RotateRight, contentDescription = "Rotate", tint = Color.White)
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    if (page.thumbnailBitmap != null) {
+                                        Image(
+                                            bitmap = page.thumbnailBitmap.asImageBitmap(),
+                                            contentDescription = "Trang ${index + 1}",
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .rotate(page.rotationDegrees)
+                                        )
                                     }
-                                    IconButton(
-                                        onClick = {
-                                            val updated = pages.toMutableList()
-                                            updated.removeAt(index)
-                                            pages = updated
-                                        },
-                                        modifier = Modifier.size(28.dp)
+                                    Row(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .background(Color.Black.copy(alpha = 0.65f))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(imageVector = Icons.Rounded.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
+                                        Text(
+                                            text = "${index + 1}",
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Row {
+                                            IconButton(
+                                                onClick = {
+                                                    organizerViewModel.rotationDegrees(index)
+                                                },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.RotateRight,
+                                                    contentDescription = "Xoay",
+                                                    tint = Color.White
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    organizerViewModel.removePage(index)
+                                                },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Delete,
+                                                    contentDescription = "Xóa",
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            is OrganizerUiState.Error -> {
+                Toast.makeText(context, state.message, Toast.LENGTH_LONG).show()
             }
         }
     }

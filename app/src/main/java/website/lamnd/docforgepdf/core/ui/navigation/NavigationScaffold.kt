@@ -1,35 +1,31 @@
 package website.lamnd.docforgepdf.core.ui.navigation
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import website.lamnd.docforgepdf.ui.converter.ConverterScreen
 import website.lamnd.docforgepdf.ui.editor.EditorScreen
+import website.lamnd.docforgepdf.ui.help.AboutAppDialog
+import website.lamnd.docforgepdf.ui.help.UserGuideDialog
+import website.lamnd.docforgepdf.ui.home.HomeScreen
+import website.lamnd.docforgepdf.ui.merge.MergeScreen
 import website.lamnd.docforgepdf.ui.organizer.OrganizerScreen
+import website.lamnd.docforgepdf.ui.reader.ReaderScreen
 import website.lamnd.docforgepdf.ui.scanner.ScannerScreen
-import website.lamnd.docforgepdf.ui.splitmerge.MergeScreen
-import website.lamnd.docforgepdf.ui.splitmerge.SplitMergeScreen
-import website.lamnd.docforgepdf.ui.splitmerge.SplitScreen
+import website.lamnd.docforgepdf.ui.split.SplitScreen
 
 @Composable
 fun NavigationScaffold(
@@ -38,100 +34,132 @@ fun NavigationScaffold(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                NavRoute.bottomNavItems.forEach { item ->
-                    val selected = currentRoute == item.route ||
-                            (item.route == NavRoute.SplitMerge.route && (currentRoute == NavRoute.Merge.route || currentRoute == NavRoute.Split.route))
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            if (currentRoute != item.route) {
-                                navController.navigate(item.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = item.title
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-                    )
-                }
+    var isDrawerOpen by remember { mutableStateOf(false) }
+    var showUserGuideDialog by remember { mutableStateOf(false) }
+    var showAboutAppDialog by remember { mutableStateOf(false) }
+
+    val navigateToReader: (Uri) -> Unit = { uri ->
+        val route = "${NavRoute.Reader.route}?uri=${Uri.encode(uri.toString())}"
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
             }
-        }
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = NavRoute.Home.route,
-            modifier = Modifier.padding(innerPadding)
-        ) {
-            composable(NavRoute.Home.route) {
-                PlaceholderScreen(title = "Home", subtitle = "Recent Files & Quick Actions")
-            }
-            composable(NavRoute.Scanner.route) {
-                ScannerScreen()
-            }
-            composable(NavRoute.Organizer.route) {
-                OrganizerScreen()
-            }
-            composable(NavRoute.SplitMerge.route) {
-                SplitMergeScreen(
-                    onNavigateToMerge = { navController.navigate(NavRoute.Merge.route) },
-                    onNavigateToSplit = { navController.navigate(NavRoute.Split.route) }
-                )
-            }
-            composable(NavRoute.Merge.route) {
-                MergeScreen(onBack = { navController.popBackStack() })
-            }
-            composable(NavRoute.Split.route) {
-                SplitScreen(onBack = { navController.popBackStack() })
-            }
-            composable(NavRoute.Converter.route) {
-                PlaceholderScreen(title = "Converter", subtitle = "Convert Images, Text & Office Docs to PDF")
-            }
-            composable(NavRoute.Editor.route) {
-                EditorScreen()
-            }
+            launchSingleTop = true
+            restoreState = true
         }
     }
-}
 
-@Composable
-private fun PlaceholderScreen(title: String, subtitle: String) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
+    NavHost(
+        navController = navController,
+        startDestination = NavRoute.Home.route,
+        modifier = Modifier.fillMaxSize()
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(24.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+        composable(NavRoute.Home.route) {
+            HomeScreen(
+                onNavigate = { route ->
+                    if (currentRoute != route) {
+                        navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                },
+                onOpenDrawer = { isDrawerOpen = true },
+                onOpenUserGuide = { showUserGuideDialog = true },
             )
         }
+        composable(
+            route = "${NavRoute.Reader.route}?uri={uri}",
+            arguments = listOf(
+                navArgument("uri") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { backStackEntry ->
+            val encodedUri = backStackEntry.arguments?.getString("uri")
+            val initialUri = encodedUri?.let { Uri.parse(Uri.decode(it)) }
+            ReaderScreen(
+                initialUri = initialUri,
+                onBack = { navController.popBackStack() },
+                onOpenDrawer = { isDrawerOpen = true }
+            )
+        }
+        composable(NavRoute.Scanner.route) {
+            ScannerScreen(
+                onBack = { navController.popBackStack() },
+                onOpenDrawer = { isDrawerOpen = true },
+                onOpenReader = navigateToReader
+            )
+        }
+        composable(NavRoute.Organizer.route) {
+            OrganizerScreen(
+                onBack = { navController.popBackStack() },
+                onOpenDrawer = { isDrawerOpen = true },
+                onOpenReader = navigateToReader
+            )
+        }
+        composable(NavRoute.Merge.route) {
+            MergeScreen(
+                onBack = { navController.popBackStack() },
+                onOpenDrawer = { isDrawerOpen = true },
+                onOpenReader = navigateToReader
+            )
+        }
+        composable(NavRoute.Split.route) {
+            SplitScreen(
+                onBack = { navController.popBackStack() },
+                onOpenDrawer = { isDrawerOpen = true }
+            )
+        }
+        composable(NavRoute.Converter.route) {
+            ConverterScreen(
+                onBack = { navController.popBackStack() },
+                onOpenDrawer = { isDrawerOpen = true }
+            )
+        }
+        composable(NavRoute.Editor.route) {
+            EditorScreen(
+                onBack = { navController.popBackStack() },
+                onOpenDrawer = { isDrawerOpen = true }
+            )
+        }
+    }
+
+    // Right Drawer Menu Overlay
+    RightDrawerMenu(
+        isOpen = isDrawerOpen,
+        currentRoute = currentRoute,
+        onClose = { isDrawerOpen = false },
+        onNavigate = { route ->
+            if (currentRoute != route) {
+                navController.navigate(route) {
+                    popUpTo(navController.graph.findStartDestination().id) {
+                        saveState = true
+                    }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        },
+        onOpenUserGuide = { showUserGuideDialog = true },
+        onOpenAboutApp = { showAboutAppDialog = true },
+    )
+
+    // Dialogs
+    if (showUserGuideDialog) {
+        UserGuideDialog(
+            onDismiss = { showUserGuideDialog = false }
+        )
+    }
+
+    if (showAboutAppDialog) {
+        AboutAppDialog(
+            onDismiss = { showAboutAppDialog = false }
+        )
     }
 }

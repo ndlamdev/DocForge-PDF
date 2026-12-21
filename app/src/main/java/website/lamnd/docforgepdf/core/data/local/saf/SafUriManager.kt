@@ -18,7 +18,7 @@ class SafUriManager(private val context: Context) {
                     val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     if (nameIndex != -1) {
                         val displayName = cursor.getString(nameIndex)
-                        if (!displayName.isNull_or_empty()) {
+                        if (!displayName.isNullOrEmpty()) {
                             name = displayName
                         }
                     }
@@ -30,10 +30,6 @@ class SafUriManager(private val context: Context) {
             }
         }
         return name
-    }
-
-    private fun String?.isNull_or_empty(): Boolean {
-        return this.isNullOrEmpty()
     }
 
     fun getFileSize(uri: Uri): Long {

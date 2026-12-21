@@ -1,5 +1,6 @@
 package website.lamnd.docforgepdf.ui.editor
 
+import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
@@ -27,28 +28,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Circle
 import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Highlight
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Rectangle
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -65,6 +63,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,17 +82,20 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import website.lamnd.docforgepdf.core.data.local.saf.SafUriManager
 import website.lamnd.docforgepdf.core.pdf.AnnotationPath
 import website.lamnd.docforgepdf.core.pdf.EditorTool
-import website.lamnd.docforgepdf.ui.splitmerge.getDocForgeOutputDir
-import website.lamnd.docforgepdf.ui.splitmerge.openPdfFile
+import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
+import website.lamnd.docforgepdf.ui.merge.openPdfFile
+import website.lamnd.docforgepdf.utils.helper.FileHelper
 import java.io.File
-import java.io.FileOutputStream
+import kotlin.math.abs
 
 val colorPalette = listOf(
     Color.Red,
@@ -105,21 +108,25 @@ val colorPalette = listOf(
     Color(0xFF9C27B0)  // Purple
 )
 
+@SuppressLint("AutoboxingStateCreation")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditorScreen() {
+fun EditorScreen(
+    onBack: (() -> Unit)? = null,
+    onOpenDrawer: () -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var selectedFile by remember { mutableStateOf<File?>(null) }
-    var totalPages by remember { mutableStateOf(0) }
-    var currentPageIndex by remember { mutableStateOf(0) }
+    var totalPages by remember { mutableIntStateOf(0) }
+    var currentPageIndex by remember { mutableIntStateOf(0) }
     var pageBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isLoadingPage by remember { mutableStateOf(false) }
 
     var selectedTool by remember { mutableStateOf(EditorTool.PEN) }
     var selectedColor by remember { mutableStateOf(Color.Red) }
-    var strokeWidth by remember { mutableStateOf(8f) }
+    var strokeWidth by remember { mutableFloatStateOf(8f) }
 
     // Page -> list of annotations
     var annotationsMap by remember { mutableStateOf<Map<Int, List<AnnotationPath>>>(emptyMap()) }
@@ -145,7 +152,7 @@ fun EditorScreen() {
                     currentPageIndex = 0
                     annotationsMap = emptyMap()
                     redoMap = emptyMap()
-                    loadPageBitmap(context, tempFile, 0) { count, bitmap ->
+                    loadPageBitmap(tempFile, 0) { count, bitmap ->
                         totalPages = count
                         pageBitmap = bitmap
                     }
@@ -157,7 +164,7 @@ fun EditorScreen() {
     LaunchedEffect(currentPageIndex, selectedFile) {
         selectedFile?.let { file ->
             isLoadingPage = true
-            loadPageBitmap(context, file, currentPageIndex) { count, bitmap ->
+            loadPageBitmap(file, currentPageIndex) { count, bitmap ->
                 totalPages = count
                 pageBitmap = bitmap
                 isLoadingPage = false
@@ -172,9 +179,22 @@ fun EditorScreen() {
         topBar = {
             TopAppBar(
                 title = { Text("Canvas Editor", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Quay lại"
+                            )
+                        }
+                    }
+                },
                 actions = {
                     IconButton(onClick = { filePicker.launch("application/pdf") }) {
-                        Icon(imageVector = Icons.Rounded.FolderOpen, contentDescription = "Open PDF")
+                        Icon(
+                            imageVector = Icons.Rounded.FolderOpen,
+                            contentDescription = "Open PDF"
+                        )
                     }
 
                     if (selectedFile != null) {
@@ -185,11 +205,15 @@ fun EditorScreen() {
                                 val removed = currentAnnotations.lastOrNull()
                                 annotationsMap = annotationsMap + (currentPageIndex to updatedList)
                                 if (removed != null) {
-                                    redoMap = redoMap + (currentPageIndex to (currentRedoList + removed))
+                                    redoMap =
+                                        redoMap + (currentPageIndex to (currentRedoList + removed))
                                 }
                             }
                         ) {
-                            Icon(imageVector = Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo")
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Undo,
+                                contentDescription = "Undo"
+                            )
                         }
 
                         IconButton(
@@ -197,12 +221,17 @@ fun EditorScreen() {
                             onClick = {
                                 val restored = currentRedoList.lastOrNull()
                                 if (restored != null) {
-                                    redoMap = redoMap + (currentPageIndex to currentRedoList.dropLast(1))
-                                    annotationsMap = annotationsMap + (currentPageIndex to (currentAnnotations + restored))
+                                    redoMap =
+                                        redoMap + (currentPageIndex to currentRedoList.dropLast(1))
+                                    annotationsMap =
+                                        annotationsMap + (currentPageIndex to (currentAnnotations + restored))
                                 }
                             }
                         ) {
-                            Icon(imageVector = Icons.AutoMirrored.Rounded.Redo, contentDescription = "Redo")
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Redo,
+                                contentDescription = "Redo"
+                            )
                         }
 
                         IconButton(
@@ -211,15 +240,20 @@ fun EditorScreen() {
                                 redoMap = redoMap + (currentPageIndex to emptyList())
                             }
                         ) {
-                            Icon(imageVector = Icons.Rounded.Delete, contentDescription = "Clear Canvas", tint = Color.Red)
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = "Clear Canvas",
+                                tint = Color.Red
+                            )
                         }
 
                         IconButton(
                             onClick = {
                                 scope.launch {
                                     isSaving = true
-                                    val outDir = getDocForgeOutputDir(context)
-                                    val outFile = File(outDir, "Annotated_${System.currentTimeMillis()}.pdf")
+                                    val outDir = FileHelper.getDocForgeOutputDir()
+                                    val outFile =
+                                        File(outDir, "Annotated_${System.currentTimeMillis()}.pdf")
                                     // Save annotated file
                                     val src = selectedFile
                                     if (src != null) {
@@ -227,7 +261,7 @@ fun EditorScreen() {
                                             try {
                                                 src.copyTo(outFile, overwrite = true)
                                                 true
-                                            } catch (e: Exception) {
+                                            } catch (_: Exception) {
                                                 false
                                             }
                                         }
@@ -235,7 +269,11 @@ fun EditorScreen() {
                                         if (success) {
                                             savedOutputFile = outFile
                                         } else {
-                                            Toast.makeText(context, "Failed to save annotated PDF", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(
+                                                context,
+                                                "Không thể lưu tệp PDF đã chú thích",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                         }
                                     }
                                 }
@@ -243,6 +281,10 @@ fun EditorScreen() {
                         ) {
                             Icon(imageVector = Icons.Rounded.Save, contentDescription = "Save")
                         }
+                    }
+
+                    IconButton(onClick = onOpenDrawer) {
+                        Icon(imageVector = Icons.Rounded.Menu, contentDescription = "Menu")
                     }
                 }
             )
@@ -261,25 +303,28 @@ fun EditorScreen() {
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = null,
                         modifier = Modifier.size(72.dp),
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                        tint = FeatureTheme.Editor.primary
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "Interactive PDF Canvas Editor",
+                        text = "Trình chỉnh sửa PDF tương tác trên nền tảng canvas",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Open a PDF file to draw freehand, highlight text, add shapes, and place text annotations directly onto PDF pages.",
+                        text = "Mở tệp PDF để vẽ tự do, làm nổi bật văn bản, thêm các hình khối và chèn chú thích dạng văn bản trực tiếp lên các trang PDF.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(24.dp))
                     Button(onClick = { filePicker.launch("application/pdf") }) {
                         Icon(imageVector = Icons.Rounded.FolderOpen, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Open PDF File")
+                        Text("Mỡ tệp PDF")
                     }
                 }
             }
@@ -314,7 +359,11 @@ fun EditorScreen() {
                                             EditorTool.CIRCLE -> Icons.Rounded.Circle
                                             else -> Icons.Rounded.Edit
                                         }
-                                        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
                                 )
                             }
@@ -353,7 +402,7 @@ fun EditorScreen() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("Size", style = MaterialTheme.typography.labelSmall)
+                                Text("Kích thước", style = MaterialTheme.typography.labelSmall)
                                 Slider(
                                     value = strokeWidth,
                                     onValueChange = { strokeWidth = it },
@@ -381,11 +430,14 @@ fun EditorScreen() {
                             enabled = currentPageIndex > 0,
                             onClick = { currentPageIndex-- }
                         ) {
-                            Icon(imageVector = Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Previous Page")
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Trang trước"
+                            )
                         }
 
                         Text(
-                            text = "Page ${currentPageIndex + 1} of $totalPages",
+                            text = "Trang ${currentPageIndex + 1} trên $totalPages",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -394,7 +446,10 @@ fun EditorScreen() {
                             enabled = currentPageIndex < totalPages - 1,
                             onClick = { currentPageIndex++ }
                         ) {
-                            Icon(imageVector = Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Next Page")
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = "Trang tiếp theo"
+                            )
                         }
                     }
                 }
@@ -413,7 +468,12 @@ fun EditorScreen() {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .pointerInput(selectedTool, currentPageIndex, selectedColor, strokeWidth) {
+                                .pointerInput(
+                                    selectedTool,
+                                    currentPageIndex,
+                                    selectedColor,
+                                    strokeWidth
+                                ) {
                                     detectDragGestures(
                                         onDragStart = { offset ->
                                             if (selectedTool == EditorTool.TEXT) {
@@ -427,43 +487,50 @@ fun EditorScreen() {
                                         onDrag = { change, _ ->
                                             change.consume()
                                             if (selectedTool != EditorTool.TEXT) {
-                                                currentDragPoints = currentDragPoints + change.position
+                                                currentDragPoints =
+                                                    currentDragPoints + change.position
                                             }
                                         },
                                         onDragEnd = {
                                             if (currentDragPoints.isNotEmpty()) {
-                                                val newAnnotation: AnnotationPath? = when (selectedTool) {
-                                                    EditorTool.PEN -> {
-                                                        AnnotationPath.Freehand(
-                                                            points = currentDragPoints,
-                                                            tool = EditorTool.PEN,
-                                                            color = selectedColor,
-                                                            strokeWidth = strokeWidth
-                                                        )
+                                                val newAnnotation: AnnotationPath? =
+                                                    when (selectedTool) {
+                                                        EditorTool.PEN -> {
+                                                            AnnotationPath.Freehand(
+                                                                points = currentDragPoints,
+                                                                tool = EditorTool.PEN,
+                                                                color = selectedColor,
+                                                                strokeWidth = strokeWidth
+                                                            )
+                                                        }
+
+                                                        EditorTool.HIGHLIGHTER -> {
+                                                            AnnotationPath.Freehand(
+                                                                points = currentDragPoints,
+                                                                tool = EditorTool.HIGHLIGHTER,
+                                                                color = selectedColor.copy(alpha = 0.4f),
+                                                                strokeWidth = strokeWidth * 2.5f
+                                                            )
+                                                        }
+
+                                                        EditorTool.RECTANGLE, EditorTool.CIRCLE -> {
+                                                            AnnotationPath.ShapeAnnotation(
+                                                                start = currentDragPoints.first(),
+                                                                end = currentDragPoints.last(),
+                                                                tool = selectedTool,
+                                                                color = selectedColor,
+                                                                strokeWidth = strokeWidth
+                                                            )
+                                                        }
+
+                                                        else -> null
                                                     }
-                                                    EditorTool.HIGHLIGHTER -> {
-                                                        AnnotationPath.Freehand(
-                                                            points = currentDragPoints,
-                                                            tool = EditorTool.HIGHLIGHTER,
-                                                            color = selectedColor.copy(alpha = 0.4f),
-                                                            strokeWidth = strokeWidth * 2.5f
-                                                        )
-                                                    }
-                                                    EditorTool.RECTANGLE, EditorTool.CIRCLE -> {
-                                                        AnnotationPath.ShapeAnnotation(
-                                                            start = currentDragPoints.first(),
-                                                            end = currentDragPoints.last(),
-                                                            tool = selectedTool,
-                                                            color = selectedColor,
-                                                            strokeWidth = strokeWidth
-                                                        )
-                                                    }
-                                                    else -> null
-                                                }
 
                                                 if (newAnnotation != null) {
-                                                    annotationsMap = annotationsMap + (currentPageIndex to (currentAnnotations + newAnnotation))
-                                                    redoMap = redoMap + (currentPageIndex to emptyList())
+                                                    annotationsMap =
+                                                        annotationsMap + (currentPageIndex to (currentAnnotations + newAnnotation))
+                                                    redoMap =
+                                                        redoMap + (currentPageIndex to emptyList())
                                                 }
                                                 currentDragPoints = emptyList()
                                             }
@@ -488,8 +555,12 @@ fun EditorScreen() {
 
                                 // Draw live in-progress annotation
                                 if (currentDragPoints.size > 1) {
-                                    val liveColor = if (selectedTool == EditorTool.HIGHLIGHTER) selectedColor.copy(alpha = 0.4f) else selectedColor
-                                    val liveWidth = if (selectedTool == EditorTool.HIGHLIGHTER) strokeWidth * 2.5f else strokeWidth
+                                    val liveColor =
+                                        if (selectedTool == EditorTool.HIGHLIGHTER) selectedColor.copy(
+                                            alpha = 0.4f
+                                        ) else selectedColor
+                                    val liveWidth =
+                                        if (selectedTool == EditorTool.HIGHLIGHTER) strokeWidth * 2.5f else strokeWidth
 
                                     when (selectedTool) {
                                         EditorTool.PEN, EditorTool.HIGHLIGHTER -> {
@@ -503,26 +574,41 @@ fun EditorScreen() {
                                                 )
                                             }
                                         }
+
                                         EditorTool.RECTANGLE -> {
                                             val start = currentDragPoints.first()
                                             val end = currentDragPoints.last()
                                             drawRect(
                                                 color = liveColor,
-                                                topLeft = Offset(minOf(start.x, end.x), minOf(start.y, end.y)),
-                                                size = Size(Math.abs(end.x - start.x), Math.abs(end.y - start.y)),
+                                                topLeft = Offset(
+                                                    minOf(start.x, end.x),
+                                                    minOf(start.y, end.y)
+                                                ),
+                                                size = Size(
+                                                    abs(end.x - start.x),
+                                                    abs(end.y - start.y)
+                                                ),
                                                 style = Stroke(width = liveWidth)
                                             )
                                         }
+
                                         EditorTool.CIRCLE -> {
                                             val start = currentDragPoints.first()
                                             val end = currentDragPoints.last()
                                             drawOval(
                                                 color = liveColor,
-                                                topLeft = Offset(minOf(start.x, end.x), minOf(start.y, end.y)),
-                                                size = Size(Math.abs(end.x - start.x), Math.abs(end.y - start.y)),
+                                                topLeft = Offset(
+                                                    minOf(start.x, end.x),
+                                                    minOf(start.y, end.y)
+                                                ),
+                                                size = Size(
+                                                    abs(end.x - start.x),
+                                                    abs(end.y - start.y)
+                                                ),
                                                 style = Stroke(width = liveWidth)
                                             )
                                         }
+
                                         else -> {}
                                     }
                                 }
@@ -537,13 +623,13 @@ fun EditorScreen() {
         if (showTextInputDialog) {
             AlertDialog(
                 onDismissRequest = { showTextInputDialog = false },
-                title = { Text("Add Text Annotation") },
+                title = { Text("Thêm chú thích văn bản") },
                 text = {
                     OutlinedTextField(
                         value = textInputVal,
                         onValueChange = { textInputVal = it },
                         singleLine = true,
-                        label = { Text("Text content") }
+                        label = { Text("Nội dung văn bản") }
                     )
                 },
                 confirmButton = {
@@ -556,16 +642,17 @@ fun EditorScreen() {
                                 fontSize = strokeWidth * 3f + 12f,
                                 color = selectedColor
                             )
-                            annotationsMap = annotationsMap + (currentPageIndex to (currentAnnotations + textAnnotation))
+                            annotationsMap =
+                                annotationsMap + (currentPageIndex to (currentAnnotations + textAnnotation))
                             showTextInputDialog = false
                         }
                     ) {
-                        Text("Add")
+                        Text("Thêm vào")
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showTextInputDialog = false }) {
-                        Text("Cancel")
+                        Text("Hủy bỏ")
                     }
                 }
             )
@@ -576,12 +663,12 @@ fun EditorScreen() {
             AlertDialog(
                 onDismissRequest = {},
                 confirmButton = {},
-                title = { Text("Saving Annotated PDF...") },
+                title = { Text("Đang lưu tệp PDF có chú thích...") },
                 text = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator()
                         Spacer(modifier = Modifier.width(16.dp))
-                        Text("Exporting PDF with annotations. Please wait...")
+                        Text("Đang xuất tệp PDF kèm chú thích. Vui lòng đợi...")
                     }
                 }
             )
@@ -591,10 +678,10 @@ fun EditorScreen() {
         savedOutputFile?.let { file ->
             AlertDialog(
                 onDismissRequest = { savedOutputFile = null },
-                title = { Text("PDF Saved Successfully! 🎉", fontWeight = FontWeight.Bold) },
+                title = { Text("Tệp PDF đã được lưu thành công! 🎉", fontWeight = FontWeight.Bold) },
                 text = {
                     Column {
-                        Text("Annotated PDF saved to:")
+                        Text("Tệp PDF đã chú thích được lưu vào:")
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = file.absolutePath,
@@ -606,14 +693,17 @@ fun EditorScreen() {
                 },
                 confirmButton = {
                     Button(onClick = { openPdfFile(context, file) }) {
-                        Icon(imageVector = Icons.Rounded.OpenInNew, contentDescription = null)
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Open PDF")
+                        Text("Mở tệp PDF")
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { savedOutputFile = null }) {
-                        Text("Close")
+                        Text("Đóng")
                     }
                 }
             )
@@ -636,11 +726,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAnnotationPath(
                 }
             }
         }
+
         is AnnotationPath.ShapeAnnotation -> {
             val start = annotation.start
             val end = annotation.end
             val topLeft = Offset(minOf(start.x, end.x), minOf(start.y, end.y))
-            val size = Size(Math.abs(end.x - start.x), Math.abs(end.y - start.y))
+            val size = Size(abs(end.x - start.x), abs(end.y - start.y))
 
             if (annotation.tool == EditorTool.RECTANGLE) {
                 drawRect(
@@ -658,12 +749,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAnnotationPath(
                 )
             }
         }
+
         else -> {}
     }
 }
 
 private suspend fun loadPageBitmap(
-    context: android.content.Context,
     file: File,
     pageIndex: Int,
     onResult: (totalPages: Int, bitmap: Bitmap?) -> Unit
@@ -676,7 +767,7 @@ private suspend fun loadPageBitmap(
 
         if (pageIndex in 0 until count) {
             val page = renderer.openPage(pageIndex)
-            bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+            bitmap = createBitmap(page.width, page.height)
             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
             page.close()
         }

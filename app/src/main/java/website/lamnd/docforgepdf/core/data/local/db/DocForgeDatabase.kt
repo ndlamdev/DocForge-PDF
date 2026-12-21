@@ -26,7 +26,7 @@ abstract class DocForgeDatabase : RoomDatabase() {
                     context.applicationContext,
                     DocForgeDatabase::class.java,
                     "doc_forge_database"
-                ).fallbackToDestructiveMigration().build()
+                ).fallbackToDestructiveMigration(true).build()
                 INSTANCE = instance
                 instance
             }

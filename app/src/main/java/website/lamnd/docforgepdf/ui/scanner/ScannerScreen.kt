@@ -1,19 +1,13 @@
 package website.lamnd.docforgepdf.ui.scanner
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -23,15 +17,65 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import android.net.Uri
+import website.lamnd.docforgepdf.core.share.ProjectShareEngine
+import website.lamnd.docforgepdf.ui.common.dialog.AppErrorDialog
+import website.lamnd.docforgepdf.ui.common.dialog.AppExportSuccessDialog
+import website.lamnd.docforgepdf.ui.common.dialog.AppExportingProgressDialog
 import website.lamnd.docforgepdf.ui.scanner.camera.CameraXScannerView
 import website.lamnd.docforgepdf.ui.scanner.edit.ScannerEditView
 
 @Composable
 fun ScannerScreen(
-    viewModel: ScannerViewModel = viewModel()
+    viewModel: ScannerViewModel = viewModel(),
+    onOpenDrawer: () -> Unit = {},
+    onBack: () -> Unit = {},
+    onOpenReader: (Uri) -> Unit = {}
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    val exportState by viewModel.exportState.collectAsState()
+
+    when (val state = exportState) {
+        is ScannerExportState.Idle -> {}
+        is ScannerExportState.Exporting -> {
+            AppExportingProgressDialog(
+                show = true,
+                title = "Đang xuất tệp PDF...",
+                message = "Đang xuất tài liệu PDF. Vui lòng đợi..."
+            )
+        }
+
+        is ScannerExportState.ExportSuccess -> {
+            AppExportSuccessDialog(
+                show = true,
+                pdfFile = state.pdfFile,
+                fileName = state.fileName,
+                pageCount = state.pageCount,
+                fileSize = state.fileSize,
+                onShare = { ProjectShareEngine.sharePdfFile(context, state.pdfFile) },
+                openFile = {
+                    val fileUri = Uri.fromFile(state.pdfFile)
+                    viewModel.clear()
+                    onOpenReader(fileUri)
+                },
+                onDone = {
+                    viewModel.clear()
+                },
+                onDismiss = { viewModel.clear() }
+            )
+        }
+
+        is ScannerExportState.Error -> {
+            AppErrorDialog(
+                show = true,
+                title = "Lỗi xuất tệp!",
+                description = state.message,
+                onBackToMenu = onBack,
+                onClose = { viewModel.clearExport() }
+            )
+        }
+    }
 
     when (val state = uiState) {
         is ScannerUiState.CameraView -> {
@@ -46,7 +90,9 @@ fun ScannerScreen(
                 },
                 onProceedToEdit = {
                     viewModel.switchToEdit()
-                }
+                },
+                onOpenDrawer = onOpenDrawer,
+                onBack = onBack
             )
         }
 
@@ -69,44 +115,6 @@ fun ScannerScreen(
             )
         }
 
-        is ScannerUiState.ExportSuccess -> {
-            AlertDialog(
-                onDismissRequest = { viewModel.resetToCamera() },
-                icon = {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                },
-                title = { Text("PDF Created Successfully!") },
-                text = {
-                    Column {
-                        Text(text = "File Name: ${state.fileName}")
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(text = "Total Pages: ${state.pageCount}")
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(text = "File Size: ${state.fileSize / 1024} KB")
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(text = "Saved to: ${state.pdfFile.absolutePath}")
-                    }
-                },
-                confirmButton = {
-                    Button(onClick = {
-                        Toast.makeText(context, "Saved to ${state.fileName}", Toast.LENGTH_SHORT).show()
-                        viewModel.resetToCamera()
-                    }) {
-                        Text("Done")
-                    }
-                },
-                dismissButton = {
-                    OutlinedButton(onClick = { viewModel.resetToCamera() }) {
-                        Text("Scan New Doc")
-                    }
-                }
-            )
-        }
-
         is ScannerUiState.Error -> {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -117,7 +125,7 @@ fun ScannerScreen(
                     modifier = Modifier.padding(24.dp)
                 ) {
                     Text(
-                        text = "Error",
+                        text = "Lỗi",
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -125,7 +133,7 @@ fun ScannerScreen(
                     Text(text = state.message)
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(onClick = { viewModel.switchToCamera() }) {
-                        Text("Back to Camera")
+                        Text("Quay lại máy ảnh")
                     }
                 }
             }

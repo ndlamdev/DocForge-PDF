@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -44,8 +44,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,9 +53,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import website.lamnd.docforgepdf.core.image.ImageFilterType
 import website.lamnd.docforgepdf.core.image.QuadPoints
@@ -63,6 +67,7 @@ import website.lamnd.docforgepdf.core.pdf.PdfExportOptions
 import website.lamnd.docforgepdf.core.pdf.PdfMargin
 import website.lamnd.docforgepdf.core.pdf.PdfOrientation
 import website.lamnd.docforgepdf.core.pdf.PdfPageSize
+import website.lamnd.docforgepdf.ui.common.dialog.AppExportingProgressDialog
 import website.lamnd.docforgepdf.ui.scanner.ScannedPage
 import website.lamnd.docforgepdf.ui.scanner.crop.QuadCropView
 
@@ -85,7 +90,7 @@ fun ScannerEditView(
     if (pages.isEmpty()) return
 
     val currentPage = pages[selectedPageIndex.coerceIn(pages.indices)]
-    var isCropMode by remember { mutableStateOf(true) }
+    var isCropMode by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -93,7 +98,7 @@ fun ScannerEditView(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Page ${selectedPageIndex + 1} of ${pages.size}",
+                        text = "Trang ${selectedPageIndex + 1} trên ${pages.size}",
                         style = MaterialTheme.typography.titleMedium
                     )
                 },
@@ -122,20 +127,16 @@ fun ScannerEditView(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Export PDF")
+                        Text("Xuất PDF")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
             )
         }
     ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .background(Color(0xFF121212))
+                .padding(top = innerPadding.calculateTopPadding())
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Box(
@@ -168,30 +169,16 @@ fun ScannerEditView(
                         }
                     }
 
-                    if (isExporting) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.7f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Text(
-                                    text = exportMessage ?: "Exporting PDF...",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                            }
-                        }
-                    }
+                    AppExportingProgressDialog(
+                        show = isExporting,
+                        title = "Đang xuất PDF...",
+                        message = exportMessage ?: "Đang xuất tài liệu PDF. Vui lòng đợi..."
+                    )
                 }
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceAround,
                     verticalAlignment = Alignment.CenterVertically
@@ -247,7 +234,7 @@ fun ScannerEditView(
                 ) {
                     Column(modifier = Modifier.padding(vertical = 8.dp)) {
                         Text(
-                            text = "Filter Mode",
+                            text = "Chế độ lọc",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
@@ -281,12 +268,12 @@ fun ScannerEditView(
                 }
 
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     LazyRow(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .navigationBarsPadding()
                             .padding(vertical = 12.dp, horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -357,27 +344,44 @@ private fun ExportPdfDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, PdfExportOptions) -> Unit
 ) {
-    var fileName by remember { mutableStateOf(defaultName) }
     var selectedPageSize by remember { mutableStateOf(PdfPageSize.A4) }
     var selectedOrientation by remember { mutableStateOf(PdfOrientation.AUTO) }
     val selectedMargin by remember { mutableStateOf(PdfMargin.NONE) }
 
+    var fileName by remember {
+        mutableStateOf(
+            TextFieldValue(
+                text = defaultName,
+                selection = TextRange(defaultName.length)
+            )
+        )
+    }
+
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
+
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Export $pageCount Pages to PDF") },
+        title = { Text("Xuất $pageCount trang sang PDF") },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(
                     value = fileName,
                     onValueChange = { fileName = it },
-                    label = { Text("PDF File Name") },
+                    label = { Text("Tên tệp PDF") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = "Page Size",
+                    text = "Kích thước trang",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -398,7 +402,7 @@ private fun ExportPdfDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Page Orientation",
+                    text = "Hướng trang",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -428,21 +432,22 @@ private fun ExportPdfDialog(
             Button(
                 onClick = {
                     onConfirm(
-                        fileName,
+                        fileName.text,
                         PdfExportOptions(
                             pageSize = selectedPageSize,
                             orientation = selectedOrientation,
                             margin = selectedMargin
                         )
                     )
-                }
+                },
+                enabled = fileName.text.isNotEmpty()
             ) {
-                Text("Export PDF")
+                Text("Xuất PDF")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text("Hủy bỏ")
             }
         }
     )

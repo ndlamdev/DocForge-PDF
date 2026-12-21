@@ -1,16 +1,12 @@
-package website.lamnd.docforgepdf.ui.splitmerge
+package website.lamnd.docforgepdf.ui.split
 
-import android.content.Context
-import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -35,12 +30,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ContentCut
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -56,14 +50,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,11 +68,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
-import kotlinx.coroutines.launch
-import website.lamnd.docforgepdf.core.data.local.saf.SafUriManager
-import website.lamnd.docforgepdf.core.pdf.PdfSplitMergeEngine
-import java.io.File
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
+import website.lamnd.docforgepdf.ui.common.component.AppEmptyState
+import website.lamnd.docforgepdf.ui.common.dialog.AppExportingProgressDialog
+import website.lamnd.docforgepdf.ui.help.InputNameFileDialog
+import website.lamnd.docforgepdf.ui.merge.formatFileSize
+import website.lamnd.docforgepdf.ui.merge.openFolder
+import website.lamnd.docforgepdf.ui.share.ProjectShareViewModel
+import website.lamnd.docforgepdf.ui.share.ShareProjectProgressDialog
+import website.lamnd.docforgepdf.ui.share.ShareUiEvent
+import website.lamnd.docforgepdf.ui.share.ShareUiState
 
 private val partColors = listOf(
     Color(0xFF3F51B5), // Indigo
@@ -96,108 +95,200 @@ private val partColors = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SplitScreen(
-    onBack: () -> Unit = {}
+    shareViewModel: ProjectShareViewModel = viewModel(),
+    splitViewModel: SplitViewModel = viewModel(),
+    onBack: () -> Unit = {},
+    onOpenDrawer: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val uiState by splitViewModel.uiState.collectAsStateWithLifecycle()
+    val exportState by splitViewModel.exportState.collectAsStateWithLifecycle()
 
-    var selectedFile by remember { mutableStateOf<File?>(null) }
-    var originalFileName by remember { mutableStateOf("") }
-    var thumbnails by remember { mutableStateOf<List<Bitmap?>>(emptyList()) }
-    var cutAfterPages by remember { mutableStateOf<Set<Int>>(emptySet()) } // 0-based index of page after which cut is made
-    var isLoadingThumbnails by remember { mutableStateOf(false) }
-    var isSplitting by remember { mutableStateOf(false) }
-    var splitResultFolder by remember { mutableStateOf<File?>(null) }
-    var splitResultFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     val scrollState = rememberScrollState()
+    var showNameDialog by remember { mutableStateOf(false) }
+
+    val shareState by shareViewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        shareViewModel.events.collect { event ->
+            when (event) {
+                is ShareUiEvent.ShowToast -> {
+                    Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
 
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let {
-            scope.launch {
-                isLoadingThumbnails = true
-                val safManager = SafUriManager(context)
-                originalFileName = safManager.getDisplayName(it)
-                val tempFile = safManager.copyUriToTempFile(it, "split_")
-                if (tempFile != null) {
-                    selectedFile = tempFile
-                    thumbnails = PdfSplitMergeEngine.loadPageThumbnails(context, tempFile)
-                    cutAfterPages = emptySet()
-                }
-                isLoadingThumbnails = false
-            }
+            splitViewModel.load(context, it)
         }
     }
 
-    Column() {
-        TopAppBar(
-            title = { Text("Split PDF Document", fontWeight = FontWeight.Bold) },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back"
-                    )
-                }
+    InputNameFileDialog(
+        show = showNameDialog && uiState is SplitUiState.FileLoaded,
+        title = "Tách PDF",
+        initName = (uiState as? SplitUiState.FileLoaded)?.originalFileName ?: "",
+        textConfirmButton = "Bắt đầu tách",
+        onConfirm = { outputName ->
+            showNameDialog = false
+            splitViewModel.exportPdf(outputName)
+        },
+        onClose = { showNameDialog = false }
+    )
+
+    AppExportingProgressDialog(
+        show = exportState is SplitExportState.Split,
+        title = "Đang tách PDF...",
+        message = "Đang chia tách tài liệu PDF. Vui lòng đợi..."
+    )
+
+    // Share Project Progress Dialog
+    (shareState as? ShareUiState.Compressing)?.let { compressingState ->
+        ShareProjectProgressDialog(
+            progress = compressingState.progress,
+            currentFileName = compressingState.currentFileName,
+            onCancel = {
+                shareViewModel.cancelCompression(context)
+            }
+        )
+    }
+
+    (exportState as? SplitExportState.ExportSuccess)?.let { state ->
+        AlertDialog(
+            onDismissRequest = { splitViewModel.clear() },
+            title = {
+                Text(
+                    "Quá trình chia tách đã hoàn tất thành công! 🎉",
+                    fontWeight = FontWeight.Bold
+                )
             },
-            actions = {
-                if (selectedFile != null) {
-                    IconButton(onClick = { filePicker.launch("application/pdf") }) {
-                        Icon(
-                            imageVector = Icons.Rounded.FolderOpen,
-                            contentDescription = "Change PDF"
+            text = {
+                Column {
+                    Text("Thư mục đích:")
+                    Text(
+                        text = state.folderOutput.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        "Các phần đã tách được tạo ra (${state.files.size} tệp):",
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    state.files.forEach { file ->
+                        Text(
+                            text = "• ${file.name} (${formatFileSize(file.length())})",
+                            style = MaterialTheme.typography.bodyMedium
                         )
                     }
                 }
+            },
+            confirmButton = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Chia sẻ
+                    OutlinedButton(
+                        onClick = {
+                            shareViewModel.shareFolder(context, state.folderOutput.name)
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Chia sẻ")
+                    }
+
+                    Button(
+                        onClick = {
+                            openFolder(context, state.folderOutput)
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Mở phần")
+                    }
+                }
+            },
+            dismissButton = {
+                // Hoàn thành
+                OutlinedButton(onClick = {
+                    splitViewModel.clear()
+                }) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircleOutline,
+                        contentDescription = null
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Hoàn thành")
+                }
             }
         )
+    }
 
-        Column(modifier = Modifier.weight(1f)) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-            ) {
-                if (selectedFile == null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Tách tài liệu PDF", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back"
+                        )
+                    }
+                },
+                actions = {
+                    (uiState as? SplitUiState.LoadingFile)?.let {
+                        IconButton(onClick = { filePicker.launch("application/pdf") }) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.CallSplit,
-                                contentDescription = null,
-                                modifier = Modifier.size(72.dp),
-                                tint = MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)
+                                imageVector = Icons.Rounded.FolderOpen,
+                                contentDescription = "Change PDF"
                             )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = "Select a PDF to Split",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Choose a PDF file to view all pages in a grid and visually set split cut points.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(24.dp))
-                            Button(onClick = { filePicker.launch("application/pdf") }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.FolderOpen,
-                                    contentDescription = null
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Open PDF File")
-                            }
                         }
                     }
-                } else if (isLoadingThumbnails) {
+                    IconButton(onClick = onOpenDrawer) {
+                        Icon(
+                            imageVector = Icons.Rounded.Menu,
+                            contentDescription = "Menu"
+                        )
+                    }
+                }
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            when (val state = uiState) {
+                is SplitUiState.Idle -> {
+                    AppEmptyState(
+                        icon = Icons.AutoMirrored.Rounded.CallSplit,
+                        title = "Chọn một file PDF để tách",
+                        description = "Chọn một tệp PDF để xem tất cả các trang dưới dạng lưới và trực quan thiết lập các điểm tách chia trang.",
+                        buttonText = "Mở tệp PDF",
+                        onButtonClick = { filePicker.launch("application/pdf") },
+                        containerColor = FeatureTheme.Split.containerColor(),
+                        onContainerColor = FeatureTheme.Split.onContainerColor(),
+                        buttonColor = FeatureTheme.Split.primary
+                    )
+                }
+
+                is SplitUiState.LoadingFile -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
@@ -205,10 +296,12 @@ fun SplitScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator()
                             Spacer(modifier = Modifier.height(16.dp))
-                            Text("Rendering page thumbnails...")
+                            Text("Tạo hình thu nhỏ của trang...")
                         }
                     }
-                } else {
+                }
+
+                is SplitUiState.FileLoaded -> {
                     // Header bar showing file info and execute split button
                     Surface(
                         tonalElevation = 2.dp,
@@ -222,8 +315,8 @@ fun SplitScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = originalFileName.ifBlank {
-                                            selectedFile?.name ?: "PDF Document"
+                                        text = state.originalFileName.ifBlank {
+                                            state.selectedFile.name ?: "Tài liệu PDF"
                                         },
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
@@ -231,7 +324,7 @@ fun SplitScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${thumbnails.size} pages • ${cutAfterPages.size + 1} output parts",
+                                        text = "${state.thumbnails.size} trang • ${state.cutAfterPages.size + 1} phần đầu ra",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -241,27 +334,7 @@ fun SplitScreen(
 
                                 Button(
                                     onClick = {
-                                        scope.launch {
-                                            isSplitting = true
-                                            val outputBaseDir = getDocForgeOutputDir(context)
-                                            val (folder, files) = PdfSplitMergeEngine.splitPdfByCutPoints(
-                                                selectedFile!!,
-                                                cutAfterPages,
-                                                outputBaseDir,
-                                                originalFileName
-                                            )
-                                            isSplitting = false
-                                            if (files.isNotEmpty()) {
-                                                splitResultFolder = folder
-                                                splitResultFiles = files
-                                            } else {
-                                                Toast.makeText(
-                                                    context,
-                                                    "Failed to split PDF",
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                            }
-                                        }
+                                        showNameDialog = true
                                     }
                                 ) {
                                     Icon(
@@ -269,7 +342,7 @@ fun SplitScreen(
                                         contentDescription = null
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Execute Split (${cutAfterPages.size + 1})")
+                                    Text("Tách (${state.cutAfterPages.size + 1})")
                                 }
                             }
 
@@ -283,35 +356,34 @@ fun SplitScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 FilterChip(
-                                    selected = cutAfterPages.isEmpty(),
-                                    onClick = { cutAfterPages = emptySet() },
-                                    label = { Text("No Cuts") }
+                                    selected = state.cutMode == CutMode.NOT_CUT,
+                                    onClick = { splitViewModel.clearSettingCut() },
+                                    label = { Text("Không tách") }
                                 )
                                 FilterChip(
-                                    selected = false,
+                                    selected = state.cutMode == CutMode.CUT_EVERY_PAGE,
                                     onClick = {
                                         // Cut every page
-                                        cutAfterPages = (0 until thumbnails.size - 1).toSet()
+                                        splitViewModel.settingCutEveryPage()
                                     },
-                                    label = { Text("Cut Every Page") }
+                                    label = { Text("Tách từng trang") }
                                 )
                                 FilterChip(
-                                    selected = false,
+                                    selected = state.cutMode == CutMode.CUT_EVERY_TWO_PAGE,
                                     onClick = {
                                         // Cut every 2 pages
-                                        cutAfterPages = (1 until thumbnails.size - 1 step 2).toSet()
+                                        splitViewModel.settingCutEveryTwoPage()
                                     },
-                                    label = { Text("Every 2 Pages") }
+                                    label = { Text("Mỗi 2 trang") }
                                 )
-                                if (thumbnails.size >= 2) {
+                                if (state.thumbnails.size >= 2) {
                                     FilterChip(
-                                        selected = false,
+                                        selected = state.cutMode == CutMode.CUT_HALF,
                                         onClick = {
                                             // Cut in half
-                                            val mid = (thumbnails.size / 2) - 1
-                                            cutAfterPages = setOf(mid)
+                                            splitViewModel.settingCutHalf()
                                         },
-                                        label = { Text("Split in Half") }
+                                        label = { Text("Chia làm đôi") }
                                     )
                                 }
                             }
@@ -319,8 +391,8 @@ fun SplitScreen(
                     }
 
                     // Grid View of PDF Pages with Cut Points
-                    val pagePartMapping = remember(cutAfterPages, thumbnails.size) {
-                        calculatePartMapping(thumbnails.size, cutAfterPages)
+                    val pagePartMapping = remember(state.cutAfterPages, state.thumbnails.size) {
+                        calculatePartMapping(state.thumbnails.size, state.cutAfterPages)
                     }
 
                     LazyVerticalGrid(
@@ -332,16 +404,16 @@ fun SplitScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        itemsIndexed(thumbnails) { pageIndex, bitmap ->
+                        itemsIndexed(state.thumbnails) { pageIndex, bitmap ->
                             val partIndex = pagePartMapping[pageIndex] ?: 0
                             val color = partColors[partIndex % partColors.size]
-                            val isCutAfter = cutAfterPages.contains(pageIndex)
+                            val isCutAfter = state.cutAfterPages.contains(pageIndex)
 
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 // Page Thumbnail Card
                                 Card(
                                     shape = RoundedCornerShape(12.dp),
-                                    border = androidx.compose.foundation.BorderStroke(2.dp, color),
+                                    border = BorderStroke(2.dp, color),
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                                 ) {
                                     Column(modifier = Modifier.padding(8.dp)) {
@@ -357,7 +429,7 @@ fun SplitScreen(
                                                 contentColor = Color.White
                                             ) {
                                                 Text(
-                                                    text = "Part ${partIndex + 1}",
+                                                    text = "Phần ${partIndex + 1}",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     modifier = Modifier.padding(
@@ -368,7 +440,7 @@ fun SplitScreen(
                                             }
 
                                             Text(
-                                                text = "Page ${pageIndex + 1}",
+                                                text = "Trang ${pageIndex + 1}",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -394,29 +466,29 @@ fun SplitScreen(
                                                     contentScale = ContentScale.Fit
                                                 )
                                             } else {
-                                                Text("Page ${pageIndex + 1}")
+                                                Text("Trang ${pageIndex + 1}")
                                             }
                                         }
                                     }
                                 }
 
                                 // Cut-Point Divider Button between this page and the next page
-                                if (pageIndex < thumbnails.size - 1) {
+                                if (pageIndex < state.thumbnails.size - 1) {
                                     Spacer(modifier = Modifier.height(10.dp))
                                     Surface(
                                         shape = RoundedCornerShape(20.dp),
                                         color = if (isCutAfter) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                        border = androidx.compose.foundation.BorderStroke(
+                                        border = BorderStroke(
                                             1.dp,
                                             if (isCutAfter) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
                                         ),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable {
-                                                cutAfterPages = if (isCutAfter) {
-                                                    cutAfterPages - pageIndex
+                                                if (isCutAfter) {
+                                                    splitViewModel.removeCutAfter(pageIndex)
                                                 } else {
-                                                    cutAfterPages + pageIndex
+                                                    splitViewModel.settingCutAfter(pageIndex)
                                                 }
                                             }
                                     ) {
@@ -436,9 +508,10 @@ fun SplitScreen(
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
-                                                text = if (isCutAfter) "✂ CUT POINT (Part ${partIndex + 1} | Part ${partIndex + 2})" else "+ Add Cut Point",
+                                                text = if (isCutAfter) "ĐIỂM TÁCH\n(Phần ${partIndex + 1} | Phần ${partIndex + 2})" else "+ Thêm điểm tách",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
+                                                textAlign = if (isCutAfter) TextAlign.Center else TextAlign.Left,
                                                 color = if (isCutAfter) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
@@ -449,103 +522,11 @@ fun SplitScreen(
                     }
                 }
 
-                // Split Loading Progress Dialog
-                if (isSplitting) {
-                    AlertDialog(
-                        onDismissRequest = {},
-                        confirmButton = {},
-                        title = { Text("Splitting PDF Document...") },
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator()
-                                Spacer(modifier = Modifier.width(16.dp))
-                                Text("Creating ${cutAfterPages.size + 1} split parts. Please wait...")
-                            }
-                        }
-                    )
-                }
-
-                // Split Success Summary Dialog
-                splitResultFolder?.let { folder ->
-                    AlertDialog(
-                        onDismissRequest = { splitResultFolder = null },
-                        title = {
-                            Text(
-                                "Split Completed Successfully! 🎉",
-                                fontWeight = FontWeight.Bold
-                            )
-                        },
-                        text = {
-                            Column {
-                                Text("Target Folder:")
-                                Text(
-                                    text = folder.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = folder.absolutePath,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text(
-                                    "Generated Split Parts (${splitResultFiles.size} files):",
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                splitResultFiles.forEachIndexed { idx, file ->
-                                    Text(
-                                        text = "• ${file.name} (${formatFileSize(file.length())})",
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                }
-                            }
-                        },
-                        confirmButton = {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                horizontalAlignment = Alignment.End
-                            ) {
-                                if (splitResultFiles.isNotEmpty()) {
-                                    Button(onClick = {
-                                        openPdfFile(
-                                            context,
-                                            splitResultFiles.first()
-                                        )
-                                    }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.OpenInNew,
-                                            contentDescription = null
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Open Part")
-                                    }
-                                }
-                                OutlinedButton(onClick = {
-                                    sharePdfFile(
-                                        context,
-                                        splitResultFiles.first()
-                                    )
-                                }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Share,
-                                        contentDescription = null
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Share")
-                                }
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { splitResultFolder = null }) {
-                                Text("Done")
-                            }
-                        }
-                    )
+                is SplitUiState.Error -> {
+                    Toast.makeText(context, state.message, Toast.LENGTH_LONG).show()
                 }
             }
+
         }
     }
 }

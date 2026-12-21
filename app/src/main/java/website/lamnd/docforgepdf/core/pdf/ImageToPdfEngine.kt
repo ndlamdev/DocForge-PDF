@@ -2,13 +2,13 @@ package website.lamnd.docforgepdf.core.pdf
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import androidx.core.graphics.createBitmap
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.max
@@ -130,11 +130,7 @@ object ImageToPdfEngine {
             val renderer = PdfRenderer(pfd)
             if (renderer.pageCount > 0) {
                 val page = renderer.openPage(0)
-                val bitmap = Bitmap.createBitmap(
-                    page.width / 2,
-                    page.height / 2,
-                    Bitmap.Config.ARGB_8888
-                )
+                val bitmap = createBitmap(page.width / 2, page.height / 2)
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 page.close()
                 renderer.close()

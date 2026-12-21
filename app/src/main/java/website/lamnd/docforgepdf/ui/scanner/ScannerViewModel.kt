@@ -2,7 +2,6 @@ package website.lamnd.docforgepdf.ui.scanner
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.os.Environment
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +18,7 @@ import website.lamnd.docforgepdf.core.image.PerspectiveTransformHelper
 import website.lamnd.docforgepdf.core.image.QuadPoints
 import website.lamnd.docforgepdf.core.pdf.ImageToPdfEngine
 import website.lamnd.docforgepdf.core.pdf.PdfExportOptions
+import website.lamnd.docforgepdf.utils.helper.FileHelper
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -29,7 +29,7 @@ data class ScannedPage(
     val id: String = UUID.randomUUID().toString(),
     val originalBitmap: Bitmap,
     val quadPoints: QuadPoints = QuadPoints.default(),
-    val filterType: ImageFilterType = ImageFilterType.ORIGINAL,
+    val filterType: ImageFilterType = ImageFilterType.BW_HIGH_CONTRAST,
     val rotationDegrees: Float = 0f
 ) {
     fun getProcessedBitmap(): Bitmap {
@@ -48,21 +48,30 @@ sealed interface ScannerUiState {
         val exportMessage: String? = null
     ) : ScannerUiState
 
+    data class Error(val message: String) : ScannerUiState
+}
+
+sealed interface ScannerExportState {
+    object Idle : ScannerExportState
+    object Exporting : ScannerExportState
+
     data class ExportSuccess(
         val pdfFile: File,
         val fileName: String,
         val pageCount: Int,
         val fileSize: Long,
         val thumbnailPath: String?
-    ) : ScannerUiState
+    ) : ScannerExportState
 
-    data class Error(val message: String) : ScannerUiState
+    data class Error(val message: String) : ScannerExportState
 }
 
 class ScannerViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow<ScannerUiState>(ScannerUiState.CameraView)
     val uiState: StateFlow<ScannerUiState> = _uiState.asStateFlow()
+    private val _exportState = MutableStateFlow<ScannerExportState>(ScannerExportState.Idle)
+    val exportState: StateFlow<ScannerExportState> = _exportState.asStateFlow()
 
     private val capturedPages = mutableListOf<ScannedPage>()
 
@@ -192,8 +201,7 @@ class ScannerViewModel : ViewModel() {
                     fileNameInput
                 }
 
-                val root = Environment.getExternalStorageDirectory()
-                val appFolder = File(root, "DocForgePDF")
+                val appFolder = FileHelper.getDocForgeOutputDir()
 
                 val outputFile = File(appFolder, finalFileName)
 
@@ -225,7 +233,7 @@ class ScannerViewModel : ViewModel() {
                     )
                 }
 
-                _uiState.value = ScannerUiState.ExportSuccess(
+                _exportState.value = ScannerExportState.ExportSuccess(
                     pdfFile = result.file,
                     fileName = finalFileName,
                     pageCount = result.pageCount,
@@ -235,8 +243,19 @@ class ScannerViewModel : ViewModel() {
 
             } catch (e: Exception) {
                 e.printStackTrace()
-                _uiState.value = ScannerUiState.Error("Failed to export PDF: ${e.localizedMessage}")
+                _exportState.value =
+                    ScannerExportState.Error("Failed to export PDF: ${e.localizedMessage}")
             }
         }
+    }
+
+    fun clear() {
+        _uiState.value = ScannerUiState.CameraView
+        _exportState.value = ScannerExportState.Idle
+        capturedPages.clear()
+    }
+
+    fun clearExport() {
+        _exportState.value = ScannerExportState.Idle
     }
 }

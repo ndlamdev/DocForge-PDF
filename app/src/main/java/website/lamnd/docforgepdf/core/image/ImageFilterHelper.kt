@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import androidx.core.graphics.createBitmap
 
 enum class ImageFilterType(val displayName: String) {
     ORIGINAL("Original"),
@@ -19,7 +20,7 @@ object ImageFilterHelper {
     fun applyFilter(source: Bitmap, filterType: ImageFilterType): Bitmap {
         if (filterType == ImageFilterType.ORIGINAL) return source
 
-        val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val result = createBitmap(source.width, source.height)
         val canvas = Canvas(result)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 

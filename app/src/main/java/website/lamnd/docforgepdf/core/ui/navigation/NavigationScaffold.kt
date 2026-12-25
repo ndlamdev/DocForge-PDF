@@ -49,6 +49,17 @@ fun NavigationScaffold(
         }
     }
 
+    val navigateToEditor: (Uri) -> Unit = { uri ->
+        val route = "${NavRoute.Editor.route}?uri=${Uri.encode(uri.toString())}"
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = NavRoute.Home.route,
@@ -86,7 +97,8 @@ fun NavigationScaffold(
             ReaderScreen(
                 initialUri = initialUri,
                 onBack = { navController.popBackStack() },
-                onOpenDrawer = { isDrawerOpen = true }
+                onOpenDrawer = { isDrawerOpen = true },
+                onEditPdf = navigateToEditor
             )
         }
         composable(NavRoute.Scanner.route) {
@@ -122,10 +134,23 @@ fun NavigationScaffold(
                 onOpenDrawer = { isDrawerOpen = true }
             )
         }
-        composable(NavRoute.Editor.route) {
+        composable(
+            route = "${NavRoute.Editor.route}?uri={uri}",
+            arguments = listOf(
+                navArgument("uri") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { backStackEntry ->
+            val encodedUri = backStackEntry.arguments?.getString("uri")
+            val initialUri = encodedUri?.let { Uri.parse(Uri.decode(it)) }
             EditorScreen(
+                initialUri = initialUri,
                 onBack = { navController.popBackStack() },
-                onOpenDrawer = { isDrawerOpen = true }
+                onOpenDrawer = { isDrawerOpen = true },
+                onOpenReader = navigateToReader
             )
         }
     }

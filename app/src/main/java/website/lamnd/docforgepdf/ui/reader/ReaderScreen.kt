@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Numbers
@@ -100,7 +101,8 @@ fun ReaderScreen(
     readerViewModel: ReaderViewModel = viewModel(),
     initialUri: Uri? = null,
     onBack: () -> Unit = {},
-    onOpenDrawer: () -> Unit = {}
+    onOpenDrawer: () -> Unit = {},
+    onEditPdf: ((Uri) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val uiState by readerViewModel.uiState.collectAsStateWithLifecycle()
@@ -170,6 +172,12 @@ fun ReaderScreen(
                 },
                 actions = {
                     if (uiState.pages.isNotEmpty()) {
+                        val currentUri = uiState.selectedUri
+                        if (onEditPdf != null && currentUri != null) {
+                            IconButton(onClick = { onEditPdf(currentUri) }) {
+                                Icon(Icons.Rounded.Edit, contentDescription = "Chỉnh sửa PDF")
+                            }
+                        }
                         IconButton(onClick = { showJumpDialog = true }) {
                             Icon(Icons.Rounded.Numbers, contentDescription = "Nhảy đến trang")
                         }

@@ -65,7 +65,7 @@ sealed class NavRoute(
         "Chỉnh sửa PDF",
         "Vẽ, ghi chú & tô màu PDF",
         Icons.Rounded.Edit,
-        "Coming soon!"
+        "NEW"
     )
 
     companion object {

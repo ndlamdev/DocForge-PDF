@@ -57,7 +57,7 @@ sealed class NavRoute(
         "Chuyển đổi PDF",
         "Chuyển Ảnh & Tài liệu sang PDF",
         Icons.Rounded.Transform,
-        "Coming soon!"
+        "NEW"
     )
 
     object Editor : NavRoute(

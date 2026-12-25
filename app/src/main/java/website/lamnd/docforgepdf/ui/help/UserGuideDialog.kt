@@ -123,15 +123,15 @@ fun UserGuideDialog(
             GuideTabItem(
                 title = "Chuyển đổi",
                 icon = Icons.Rounded.Transform,
-                headerTitle = "Chuyển đổi file sang PDF (Converter)",
-                description = "Chuyển các tệp hình ảnh (PNG, JPG) thành tập tin PDF chuẩn hóa.",
+                headerTitle = "Chuyển đổi Ảnh & Tài liệu sang PDF",
+                description = "Chuyển ảnh (JPG, PNG, WEBP, BMP, GIF, HEIC) và tài liệu (DOCX, XLSX, PPTX, TXT, MD, CSV, HTML) thành PDF kèm báo cáo cảnh báo sai lệch hiển thị.",
                 steps = listOf(
-                    "Chọn các tấm ảnh từ bộ nhớ thiết bị.",
-                    "Sắp xếp thứ tự ảnh hiển thị theo ý muốn.",
-                    "Tùy chỉnh kích thước khổ giấy (A4, Fit, Letter).",
-                    "Bấm 'Chuyển sang PDF' để tạo tập tin."
+                    "Chọn 1 hoặc nhiều ảnh/tài liệu (ứng dụng tự kiểm tra định dạng hợp lệ và từ chối tệp lỗi/mã hóa).",
+                    "Sắp xếp thứ tự tệp bằng nút mũi tên Lên/Xuống.",
+                    "Tùy chỉnh khổ giấy (A4, Letter, Vừa ảnh), hướng trang và lề.",
+                    "Bấm 'Chuyển đổi sang PDF', xem báo cáo độ trung thực và bấm 'Xem trước PDF' để kiểm tra."
                 ),
-                tip = "Mẹo: Có thể chọn nhiều hình ảnh cùng lúc để ghép thành 1 file PDF."
+                tip = "Mẹo: Tài liệu Office/HTML/MD chạy chế độ Best-Effort; báo cáo sau chuyển đổi sẽ liệt kê cụ thể font, bảng rộng, ảnh hoặc biểu đồ đã bị thay thế/bỏ qua."
             ),
             GuideTabItem(
                 title = "Chỉnh sửa",

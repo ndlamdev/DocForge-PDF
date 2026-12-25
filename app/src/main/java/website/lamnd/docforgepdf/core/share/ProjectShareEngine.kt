@@ -27,7 +27,7 @@ object ProjectShareEngine {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(intent, "Chia sẻ tệp PDF đã hợp nhất"))
+            context.startActivity(Intent.createChooser(intent, "Chia sẻ tệp PDF"))
         } catch (e: Exception) {
             Toast.makeText(context, "Không thể chia sẻ tệp: ${e.message}", Toast.LENGTH_SHORT).show()
         }

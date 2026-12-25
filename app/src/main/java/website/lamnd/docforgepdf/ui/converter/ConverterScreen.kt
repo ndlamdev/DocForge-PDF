@@ -1,11 +1,8 @@
 package website.lamnd.docforgepdf.ui.converter
 
-import android.graphics.BitmapFactory
-import android.widget.Toast
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,26 +15,28 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Transform
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -48,8 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,8 +55,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import website.lamnd.docforgepdf.core.share.ProjectShareEngine
 import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
 import website.lamnd.docforgepdf.ui.common.component.AppEmptyState
-import website.lamnd.docforgepdf.ui.common.dialog.AppExportSuccessDialog
-import website.lamnd.docforgepdf.ui.common.dialog.AppExportingProgressDialog
 import website.lamnd.docforgepdf.ui.help.InputNameFileDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,7 +62,8 @@ import website.lamnd.docforgepdf.ui.help.InputNameFileDialog
 fun ConverterScreen(
     viewModel: ConverterViewModel = viewModel(),
     onBack: (() -> Unit)? = null,
-    onOpenDrawer: () -> Unit = {}
+    onOpenDrawer: () -> Unit = {},
+    onOpenReader: (Uri) -> Unit = {}
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -75,20 +71,35 @@ fun ConverterScreen(
 
     var showNameDialog by remember { mutableStateOf(false) }
 
+    // OpenMultipleDocuments with "*/*" avoids Android SAF greying out .md/.csv/.log/.yaml files.
+    val documentPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) viewModel.addFiles(context, uris)
+    }
+
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris ->
-        if (uris.isNotEmpty()) {
-            viewModel.addImages(uris)
+        if (uris.isNotEmpty()) viewModel.addFiles(context, uris)
+    }
+
+    val suggestedName = remember(uiState.items) {
+        if (uiState.items.size == 1) {
+            uiState.items.first().displayName.substringBeforeLast('.')
+        } else {
+            ""
         }
     }
 
     InputNameFileDialog(
         show = showNameDialog,
-        title = "Tạo tệp PDF từ Ảnh",
+        title = "Chuyển đổi sang PDF",
+        initName = suggestedName,
+        textConfirmButton = "Chuyển đổi",
         onConfirm = { outputName ->
             showNameDialog = false
-            viewModel.convertImagesToPdf(context, outputName)
+            viewModel.convertToPdf(context, outputName)
         },
         onClose = { showNameDialog = false }
     )
@@ -96,43 +107,37 @@ fun ConverterScreen(
     when (val state = exportState) {
         is ConverterExportState.Idle -> {}
         is ConverterExportState.Converting -> {
-            AppExportingProgressDialog(
-                show = true,
-                title = "Đang tạo PDF...",
-                message = "Đang chuyển đổi danh sách ảnh sang tệp PDF. Vui lòng đợi..."
+            ConverterProgressDialog(
+                progress = state.progress,
+                onCancel = { viewModel.cancelConversion() }
             )
         }
-
-        is ConverterExportState.ExportSuccess -> {
-            AppExportSuccessDialog(
-                show = true,
-                pdfFile = state.pdfFile,
-                fileName = state.fileName,
-                pageCount = state.pageCount,
-                fileSize = state.fileSize,
-                onShare = { ProjectShareEngine.sharePdfFile(context, state.pdfFile) },
-                openFile = {
-                    viewModel.clearImages()
+        is ConverterExportState.Success -> {
+            ConversionReportDialog(
+                report = state.report,
+                onPreviewPdf = {
+                    val uri = Uri.fromFile(state.report.outputFile)
                     viewModel.clearExportState()
-                    imagePicker.launch("image/*")
+                    onOpenReader(uri)
                 },
-                onDone = {
-                    viewModel.clearExportState()
-                    onBack?.invoke()
-                },
+                onShare = { ProjectShareEngine.sharePdfFile(context, state.report.outputFile) },
+                onDone = { viewModel.clearExportState() },
                 onDismiss = { viewModel.clearExportState() }
             )
         }
-
         is ConverterExportState.Error -> {
-            Toast.makeText(context, state.message, Toast.LENGTH_LONG).show()
+            ConverterErrorDialog(
+                message = state.message,
+                issues = state.issues,
+                onDismiss = { viewModel.clearExportState() }
+            )
         }
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Chuyển đổi Ảnh sang PDF", fontWeight = FontWeight.Bold) },
+                title = { Text("Chuyển đổi sang PDF", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
@@ -151,142 +156,170 @@ fun ConverterScreen(
             )
         }
     ) { innerPadding ->
-        when (val state = uiState) {
-            is ConverterUiState.Idle -> {
-                AppEmptyState(
-                    icon = Icons.Rounded.Transform,
-                    title = "Chưa chọn hình ảnh nào",
-                    description = "Chọn các file ảnh (JPG, PNG) để ghép thành một file PDF",
-                    buttonText = "Chọn tệp hình ảnh",
-                    onButtonClick = { imagePicker.launch("image/*") },
-                    containerColor = FeatureTheme.Converter.containerColor(),
-                    onContainerColor = FeatureTheme.Converter.onContainerColor(),
-                    buttonColor = FeatureTheme.Converter.primary,
-                    modifier = Modifier.padding(innerPadding)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            if (uiState.isInspectingFiles) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = FeatureTheme.Converter.primary
                 )
             }
 
-            is ConverterUiState.ImagesSelected -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                ) {
-                    Row(
+            RejectedFilesBanner(
+                issues = uiState.rejectedIssues,
+                onDismiss = { viewModel.dismissRejectedIssues() }
+            )
+
+            if (uiState.isEmpty) {
+                Box(modifier = Modifier.weight(1f)) {
+                    AppEmptyState(
+                        icon = Icons.Rounded.Transform,
+                        title = "Chọn ảnh hoặc tài liệu",
+                        description = "Hỗ trợ: JPG, PNG, WEBP, BMP, GIF, HEIC, DOCX, XLSX, PPTX, TXT, MD, CSV, HTML",
+                        buttonText = "Chọn tài liệu / Ảnh",
+                        onButtonClick = { documentPicker.launch(arrayOf("*/*")) },
+                        containerColor = FeatureTheme.Converter.containerColor(),
+                        onContainerColor = FeatureTheme.Converter.onContainerColor(),
+                        buttonColor = FeatureTheme.Converter.primary
+                    )
+                    OutlinedButton(
+                        onClick = { imagePicker.launch("image/*") },
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AddPhotoAlternate,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Chọn nhanh hình ảnh")
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${uiState.items.size} tệp đã chọn",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = FeatureTheme.Converter.primary
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "Đã chọn ${state.uris.size} hình ảnh",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = FeatureTheme.Converter.primary
-                        )
-
-                        Button(
-                            onClick = { imagePicker.launch("image/*") },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = FeatureTheme.Converter.primary,
-                                contentColor = Color.White
+                        IconButton(onClick = { documentPicker.launch(arrayOf("*/*")) }) {
+                            Icon(
+                                imageVector = Icons.Rounded.NoteAdd,
+                                contentDescription = "Thêm tệp",
+                                tint = FeatureTheme.Converter.primary
                             )
-                        ) {
+                        }
+                        IconButton(onClick = { imagePicker.launch("image/*") }) {
                             Icon(
                                 imageVector = Icons.Rounded.AddPhotoAlternate,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                                contentDescription = "Thêm ảnh",
+                                tint = FeatureTheme.Converter.primary
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Thêm ảnh")
+                        }
+                        IconButton(onClick = { viewModel.clearAll() }) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteSweep,
+                                contentDescription = "Xóa hết",
+                                tint = MaterialTheme.colorScheme.error
+                            )
                         }
                     }
+                }
 
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 120.dp),
-                        contentPadding = PaddingValues(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        itemsIndexed(state.uris) { index, uri ->
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(160.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                            ) {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    Image(
-                                        bitmap = remember(uri) {
-                                            val stream =
-                                                context.contentResolver.openInputStream(uri)
-                                            BitmapFactory.decodeStream(stream)
-                                        }.asImageBitmap(),
-                                        contentDescription = "Ảnh ${index + 1}",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-
-                                    Row(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .fillMaxWidth()
-                                            .background(Color.Black.copy(alpha = 0.65f))
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Trang ${index + 1}",
-                                            color = Color.White,
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                        IconButton(
-                                            onClick = { viewModel.removeImage(index) },
-                                            modifier = Modifier.size(24.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Delete,
-                                                contentDescription = "Xóa",
-                                                tint = MaterialTheme.colorScheme.error
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Box(
+                if (uiState.hasBestEffortItems) {
+                    Surface(
+                        color = Color(0xFFB45309).copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp)
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
                     ) {
-                        Button(
-                            onClick = { showNameDialog = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = FeatureTheme.Converter.primary,
-                                contentColor = Color.White
-                            )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.PictureAsPdf,
-                                contentDescription = null
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = Color(0xFFB45309),
+                                modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                "Tạo & Lưu file PDF (${state.uris.size} trang)",
-                                fontWeight = FontWeight.Bold
+                                text = "Tài liệu Office/HTML/MD chạy chế độ Best-Effort. Báo cáo chi tiết sẽ hiển thị sau khi tạo PDF.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    itemsIndexed(uiState.items, key = { _, item -> item.id }) { index, item ->
+                        ConverterSourceItemCard(
+                            item = item,
+                            index = index,
+                            totalCount = uiState.items.size,
+                            onMoveUp = { viewModel.moveUp(index) },
+                            onMoveDown = { viewModel.moveDown(index) },
+                            onRemove = { viewModel.removeItem(item.id) }
+                        )
+                    }
+                }
+
+                ConverterOptionsSection(
+                    options = uiState.options,
+                    onPageSizeChange = viewModel::updatePageSize,
+                    onOrientationChange = viewModel::updateOrientation,
+                    onMarginChange = viewModel::updateMargin
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Button(
+                        onClick = { showNameDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = FeatureTheme.Converter.primary,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PictureAsPdf,
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Chuyển đổi sang PDF (${uiState.items.size} tệp)",
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

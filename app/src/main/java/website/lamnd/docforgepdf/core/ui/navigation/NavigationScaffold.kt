@@ -131,7 +131,8 @@ fun NavigationScaffold(
         composable(NavRoute.Converter.route) {
             ConverterScreen(
                 onBack = { navController.popBackStack() },
-                onOpenDrawer = { isDrawerOpen = true }
+                onOpenDrawer = { isDrawerOpen = true },
+                onOpenReader = navigateToReader
             )
         }
         composable(

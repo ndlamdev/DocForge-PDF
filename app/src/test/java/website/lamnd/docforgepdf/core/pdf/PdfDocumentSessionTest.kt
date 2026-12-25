@@ -1,6 +1,7 @@
 package website.lamnd.docforgepdf.core.pdf
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -80,5 +81,75 @@ class PdfDocumentSessionTest {
         for (code in PdfErrorCode.entries) {
             assertTrue(code.toVietnameseMessage().isNotBlank())
         }
+    }
+
+    @Test
+    fun normalizeRotation_handlesPositiveNegativeAndUnalignedAngles() {
+        assertEquals(0, PdfDocumentSession.normalizeRotation(0))
+        assertEquals(90, PdfDocumentSession.normalizeRotation(90))
+        assertEquals(180, PdfDocumentSession.normalizeRotation(180))
+        assertEquals(270, PdfDocumentSession.normalizeRotation(270))
+        assertEquals(0, PdfDocumentSession.normalizeRotation(360))
+        assertEquals(270, PdfDocumentSession.normalizeRotation(-90))
+        assertEquals(90, PdfDocumentSession.normalizeRotation(450))
+        assertEquals(180, PdfDocumentSession.normalizeRotation(170))
+    }
+
+    @Test
+    fun effectiveAspectRatio_swapsOnQuarterTurnsAndGuardsInvalid() {
+        val a4Portrait = 0.707f
+        assertEquals(a4Portrait, PdfDocumentSession.effectiveAspectRatio(a4Portrait, 0), 0.001f)
+        assertEquals(a4Portrait, PdfDocumentSession.effectiveAspectRatio(a4Portrait, 180), 0.001f)
+        assertEquals(1f / a4Portrait, PdfDocumentSession.effectiveAspectRatio(a4Portrait, 90), 0.001f)
+        assertEquals(1f / a4Portrait, PdfDocumentSession.effectiveAspectRatio(a4Portrait, 270), 0.001f)
+        assertEquals(0.707f, PdfDocumentSession.effectiveAspectRatio(0f, 0), 0.001f)
+        assertEquals(0.707f, PdfDocumentSession.effectiveAspectRatio(-1.5f, 0), 0.001f)
+        assertEquals(0.707f, PdfDocumentSession.effectiveAspectRatio(Float.NaN, 0), 0.001f)
+    }
+
+    @Test
+    fun computeRegionRenderSize_respectsAspectAndClampsLimits() {
+        // Square 0.5x0.5 region on a square page requested at 1080x1080
+        val (sw, sh) = PdfDocumentSession.computeRegionRenderSize(
+            regionWidthRatio = 0.5f,
+            regionHeightRatio = 0.5f,
+            effectivePageAspectRatio = 1.0f,
+            requestedMaxWidthPx = 1080,
+            requestedMaxHeightPx = 1080
+        )
+        assertEquals(1080, sw)
+        assertEquals(1080, sh)
+
+        // Clamp maxDimensionPx & maxPixels on huge request
+        val (cw, ch) = PdfDocumentSession.computeRegionRenderSize(
+            regionWidthRatio = 1.0f,
+            regionHeightRatio = 1.0f,
+            effectivePageAspectRatio = 1.0f,
+            requestedMaxWidthPx = 4000,
+            requestedMaxHeightPx = 4000,
+            maxDimensionPx = 2048,
+            maxPixels = 4_000_000
+        )
+        assertTrue(cw <= 2048 && ch <= 2048)
+        assertTrue(cw.toLong() * ch.toLong() <= 4_000_000L)
+
+        // Landscape region fits width cleanly
+        val (lw, lh) = PdfDocumentSession.computeRegionRenderSize(
+            regionWidthRatio = 0.5f,
+            regionHeightRatio = 0.5f,
+            effectivePageAspectRatio = 2.0f,
+            requestedMaxWidthPx = 1000,
+            requestedMaxHeightPx = 1000
+        )
+        assertEquals(1000, lw)
+        assertEquals(500, lh)
+    }
+
+    @Test
+    fun normalizedRect_validatesDimensions() {
+        assertTrue(PdfNormalizedRect(0.1f, 0.2f, 0.5f, 0.8f).isValid)
+        assertFalse(PdfNormalizedRect(0.5f, 0.2f, 0.5f, 0.8f).isValid)
+        assertFalse(PdfNormalizedRect(0.1f, 0.5f, 0.5f, 0.5005f).isValid)
+        assertEquals(0f, PdfNormalizedRect(0.8f, 0.2f, 0.2f, 0.8f).width, 0.0001f)
     }
 }

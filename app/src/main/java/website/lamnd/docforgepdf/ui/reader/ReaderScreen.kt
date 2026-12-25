@@ -1,105 +1,71 @@
 package website.lamnd.docforgepdf.ui.reader
 
+import android.annotation.SuppressLint
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.automirrored.rounded.ViewList
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AspectRatio
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.Numbers
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import website.lamnd.docforgepdf.core.pdf.PdfNormalizedRect
 import website.lamnd.docforgepdf.core.ui.theme.DocForgePDFTheme
 import website.lamnd.docforgepdf.ui.common.component.AppEmptyState
 import website.lamnd.docforgepdf.ui.common.component.LazyPdfPageImage
 import website.lamnd.docforgepdf.ui.common.dialog.AppErrorDialog
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 
-@OptIn(ExperimentalMaterial3Api::class)
+@SuppressLint("ConfigurationScreenWidthHeight")
 @Composable
 fun ReaderScreen(
     readerViewModel: ReaderViewModel = viewModel(),
@@ -109,13 +75,28 @@ fun ReaderScreen(
     onEditPdf: ((Uri) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
     val uiState by readerViewModel.uiState.collectAsStateWithLifecycle()
+
     var showJumpDialog by remember { mutableStateOf(false) }
-    var showSlider by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
+    var isChromeVisible by rememberSaveable { mutableStateOf(true) }
+    var showImmersivePagePill by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialUri) {
         initialUri?.let { uri ->
             readerViewModel.loadFile(context, uri)
+        }
+    }
+
+    LaunchedEffect(uiState.currentPage, isChromeVisible, uiState.totalPages) {
+        if (!isChromeVisible && uiState.totalPages > 0) {
+            showImmersivePagePill = true
+            delay(1500.milliseconds)
+            showImmersivePagePill = false
+        } else {
+            showImmersivePagePill = false
         }
     }
 
@@ -149,510 +130,248 @@ fun ReaderScreen(
         onDismiss = { showJumpDialog = false }
     )
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = uiState.fileName.ifBlank { "Đọc tài liệu PDF" },
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        if (uiState.totalPages > 0) {
-                            Text(
-                                text = "Trang ${uiState.currentPage} / ${uiState.totalPages}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Trở về")
-                    }
-                },
-                actions = {
-                    if (uiState.totalPages > 0) {
-                        val currentUri = uiState.selectedUri
-                        if (onEditPdf != null && currentUri != null) {
-                            IconButton(onClick = { onEditPdf(currentUri) }) {
-                                Icon(Icons.Rounded.Edit, contentDescription = "Chỉnh sửa PDF")
-                            }
-                        }
-                        IconButton(onClick = { showJumpDialog = true }) {
-                            Icon(Icons.Rounded.Numbers, contentDescription = "Nhảy đến trang")
-                        }
-                    }
-                    IconButton(onClick = { filePicker.launch("application/pdf") }) {
-                        Icon(Icons.Rounded.FolderOpen, contentDescription = "Chọn tệp PDF")
-                    }
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Rounded.Menu, contentDescription = "Menu")
-                    }
-                }
+    ReaderSettingsSheet(
+        show = showSettingsSheet,
+        uiState = uiState,
+        onDismiss = { showSettingsSheet = false },
+        onModeChange = { readerViewModel.setTransitionMode(it) },
+        onFitModeChange = { readerViewModel.setFitMode(it) },
+        onRotationChange = { readerViewModel.setRotationDegrees(it) },
+        onScaleSliderChange = { readerViewModel.setZoomFromSlider(it) },
+        onResetZoom = { readerViewModel.resetZoom() }
+    )
+
+    val canvasBackground = if (isSystemInDarkTheme()) Color(0xFF16191F) else Color(0xFFE6EAF0)
+    val density = LocalDensity.current
+    val baseWidthPx = remember(configuration.screenWidthDp, density.density) {
+        (configuration.screenWidthDp * density.density).toInt().coerceIn(720, 1440)
+    }
+    var renderWidthPx by remember(baseWidthPx) { mutableIntStateOf(baseWidthPx) }
+
+    LaunchedEffect(uiState.scale, baseWidthPx) {
+        if (uiState.scale <= 1.5f) {
+            renderWidthPx = baseWidthPx
+        } else {
+            delay(200.milliseconds)
+            renderWidthPx = (baseWidthPx * uiState.scale).toInt().coerceIn(baseWidthPx, 2800)
+        }
+    }
+
+    LaunchedEffect(uiState.sessionId, uiState.currentPage, uiState.rotationDegrees, baseWidthPx) {
+        if (uiState.totalPages > 0) {
+            readerViewModel.prefetchAround(
+                pageIndex0Based = uiState.currentPage - 1,
+                targetWidthPx = baseWidthPx,
+                rotationDegrees = uiState.rotationDegrees
             )
         }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
-        ) {
-            when {
-                uiState.isLoading -> {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        CircularProgressIndicator()
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "Đang nạp tài liệu PDF...",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
+    }
 
-                uiState.totalPages == 0 -> {
-                    AppEmptyState(
-                        title = "Chưa chọn tài liệu PDF",
-                        description = "Vui lòng chọn tệp PDF để bắt đầu xem và đọc tài liệu.",
-                        icon = Icons.AutoMirrored.Rounded.MenuBook,
-                        buttonText = "Mở tệp PDF",
-                        onButtonClick = { filePicker.launch("application/pdf") }
-                    )
-                }
+    val zoomState = rememberReaderZoomState(
+        uiState.sessionId,
+        uiState.transitionMode,
+        uiState.rotationDegrees
+    )
 
-                else -> {
-                    val configuration = LocalConfiguration.current
-                    val density = LocalDensity.current
-                    val baseWidthPx = remember(configuration.screenWidthDp, density.density) {
-                        (configuration.screenWidthDp * density.density).toInt().coerceIn(720, 1440)
-                    }
-                    var renderWidthPx by remember(baseWidthPx) { mutableIntStateOf(baseWidthPx) }
+    LaunchedEffect(uiState.zoomCommand?.token) {
+        val cmd = uiState.zoomCommand ?: return@LaunchedEffect
+        if (cmd.animate) {
+            zoomState.animateToScale(cmd.targetScale)
+        } else {
+            zoomState.snapToScale(cmd.targetScale)
+        }
+    }
 
-                    LaunchedEffect(uiState.scale, baseWidthPx) {
-                        if (uiState.scale <= 1.5f) {
-                            renderWidthPx = baseWidthPx
-                        } else {
-                            delay(200)
-                            renderWidthPx = (baseWidthPx * uiState.scale).toInt().coerceIn(baseWidthPx, 2400)
-                        }
-                    }
-
-                    LaunchedEffect(uiState.sessionId, uiState.currentPage, baseWidthPx) {
-                        if (uiState.totalPages > 0) {
-                            readerViewModel.prefetchAround(uiState.currentPage - 1, baseWidthPx)
-                        }
-                    }
-
-                    ReaderContentView(
-                        uiState = uiState,
-                        renderWidthPx = renderWidthPx,
-                        getCachedPage = readerViewModel::getCachedPage,
-                        loadPageBitmap = readerViewModel::loadPageBitmap,
-                        getPageAspectRatio = readerViewModel::getPageAspectRatio,
-                        onPageChange = { readerViewModel.updateCurrentPage(it) },
-                        onScaleChange = { readerViewModel.updateScale(it) },
-                        onResetScale = { readerViewModel.resetZoom() },
-                        onModeChange = { readerViewModel.setTransitionMode(it) },
-                        onZoomIn = { readerViewModel.zoomIn() },
-                        onZoomOut = { readerViewModel.zoomOut() },
-                        onOpenJumpDialog = { showJumpDialog = true },
-                        showSlider = showSlider,
-                        onToggleSlider = { showSlider = !showSlider }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(canvasBackground)
+    ) {
+        when {
+            uiState.isLoading -> {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    CircularProgressIndicator()
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = "Đang nạp tài liệu PDF...",
+                        style = MaterialTheme.typography.bodyMedium
                     )
                 }
             }
+
+            uiState.totalPages == 0 -> {
+                AppEmptyState(
+                    title = "Chưa chọn tài liệu PDF",
+                    description = "Vui lòng chọn tệp PDF để bắt đầu xem và đọc tài liệu.",
+                    icon = Icons.AutoMirrored.Rounded.MenuBook,
+                    buttonText = "Mở tệp PDF",
+                    onButtonClick = { filePicker.launch("application/pdf") }
+                )
+            }
+
+            else -> {
+                ReaderContentView(
+                    uiState = uiState,
+                    zoomState = zoomState,
+                    renderWidthPx = renderWidthPx,
+                    isChromeVisible = isChromeVisible,
+                    getCachedPage = readerViewModel::getCachedPage,
+                    loadPageBitmap = readerViewModel::loadPageBitmap,
+                    loadPageRegion = readerViewModel::loadPageRegion,
+                    ensurePageDimension = readerViewModel::ensurePageDimension,
+                    getEffectivePageAspectRatio = { index ->
+                        readerViewModel.getEffectivePageAspectRatio(index, uiState)
+                    },
+                    onVisiblePageChanged = readerViewModel::onVisiblePageChanged,
+                    onGoToPreviousPage = readerViewModel::goToPreviousPage,
+                    onGoToNextPage = readerViewModel::goToNextPage,
+                    onLiveScaleChanged = readerViewModel::onGestureScaleChanged,
+                    onSingleTap = { isChromeVisible = !isChromeVisible }
+                )
+            }
         }
+
+        // Top Bar Overlay (always visible when loading/empty so user can navigate back or pick file)
+        ReaderTopBarOverlay(
+            visible = isChromeVisible || uiState.totalPages == 0 || uiState.isLoading,
+            fileName = uiState.fileName,
+            currentPage = uiState.currentPage,
+            totalPages = uiState.totalPages,
+            canEdit = onEditPdf != null && uiState.selectedUri != null,
+            onBack = {
+                if (uiState.totalPages == 0) {
+                    onBack()
+                } else {
+                    readerViewModel.clear()
+                }
+            },
+            onEditPdf = {
+                val uri = uiState.selectedUri
+                if (onEditPdf != null && uri != null) onEditPdf(uri)
+            },
+            onOpenJumpDialog = { showJumpDialog = true },
+            onPickFile = { filePicker.launch("application/pdf") },
+            onOpenDrawer = onOpenDrawer,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
+        // Zoom badge pill
+        if (uiState.totalPages > 0) {
+            ReaderZoomBadgeOverlay(
+                scale = zoomState.scale,
+                isGestureActive = zoomState.isGestureActive,
+                isChromeVisible = isChromeVisible,
+                onResetZoom = { readerViewModel.resetZoom() },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = if (isChromeVisible) 70.dp else 12.dp)
+            )
+        }
+
+        // Bottom HUD Overlay
+        ReaderBottomHudOverlay(
+            visible = isChromeVisible && uiState.totalPages > 0 && !uiState.isLoading,
+            uiState = uiState,
+            isLandscape = isLandscape,
+            onScrubCommit = { targetPage ->
+                readerViewModel.jumpToPage(
+                    targetPage,
+                    smooth = false
+                )
+            },
+            onOpenJumpDialog = { showJumpDialog = true },
+            onToggleFitMode = { readerViewModel.toggleFitMode() },
+            onRotateClockwise = { readerViewModel.rotateClockwise() },
+            onZoomOut = { readerViewModel.zoomOut() },
+            onResetZoom = { readerViewModel.resetZoom() },
+            onZoomIn = { readerViewModel.zoomIn() },
+            onOpenSettingsSheet = { showSettingsSheet = true },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+
+        // Brief page pill when scrolling in immersive mode
+        ReaderImmersivePagePill(
+            visible = showImmersivePagePill && !isChromeVisible,
+            currentPage = uiState.currentPage,
+            totalPages = uiState.totalPages,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 24.dp)
+        )
     }
 }
 
 @Composable
 private fun ReaderContentView(
     uiState: ReaderUiState,
+    zoomState: ReaderZoomState,
     renderWidthPx: Int,
-    getCachedPage: (Int, Int) -> Bitmap?,
-    loadPageBitmap: suspend (Int, Int) -> Bitmap?,
-    getPageAspectRatio: (Int) -> Float,
-    onPageChange: (Int) -> Unit,
-    onScaleChange: (Float) -> Unit,
-    onResetScale: () -> Unit,
-    onModeChange: (PageTransitionMode) -> Unit,
-    onZoomIn: () -> Unit,
-    onZoomOut: () -> Unit,
-    onOpenJumpDialog: () -> Unit,
-    showSlider: Boolean,
-    onToggleSlider: () -> Unit
+    isChromeVisible: Boolean,
+    getCachedPage: (Int, Int, Int) -> Bitmap?,
+    loadPageBitmap: suspend (Int, Int, Int) -> Bitmap?,
+    loadPageRegion: suspend (Int, PdfNormalizedRect, Int, Int, Int) -> Bitmap?,
+    ensurePageDimension: suspend (Int) -> Float,
+    getEffectivePageAspectRatio: (Int) -> Float,
+    onVisiblePageChanged: (Int) -> Unit,
+    onGoToPreviousPage: () -> Unit,
+    onGoToNextPage: () -> Unit,
+    onLiveScaleChanged: (Float) -> Unit,
+    onSingleTap: () -> Unit
 ) {
-    var panOffset by remember { mutableStateOf(Offset.Zero) }
-    var isMenuExpanded by remember { mutableStateOf(false) }
-
     Box(modifier = Modifier.fillMaxSize()) {
-        // Outside click overlay to dismiss menu when expanded
-        if (isMenuExpanded) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        isMenuExpanded = false
-                    }
-            )
-        }
-
-        // Main Viewport supporting Pinch-To-Zoom and Pan
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(uiState.scale) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        val newScale = (uiState.scale * zoom).coerceIn(0.5f, 4.0f)
-                        onScaleChange(newScale)
-                        if (newScale > 1.05f) {
-                            panOffset += pan
-                        } else {
-                            panOffset = Offset.Zero
-                        }
-                    }
-                }
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onDoubleTap = {
-                            if (uiState.scale != 1.0f) {
-                                onResetScale()
-                                panOffset = Offset.Zero
-                            } else {
-                                onScaleChange(2.0f)
-                            }
-                        },
-                        onTap = {
-                            if (isMenuExpanded) {
-                                isMenuExpanded = false
-                            }
-                        }
-                    )
-                }
-                .graphicsLayer {
-                    scaleX = uiState.scale
-                    scaleY = uiState.scale
-                    translationX = panOffset.x
-                    translationY = panOffset.y
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            when (uiState.transitionMode) {
-                PageTransitionMode.VERTICAL_SCROLL -> {
-                    VerticalScrollReaderView(
-                        uiState = uiState,
-                        renderWidthPx = renderWidthPx,
-                        getCachedPage = getCachedPage,
-                        loadPageBitmap = loadPageBitmap,
-                        getPageAspectRatio = getPageAspectRatio,
-                        onPageChange = onPageChange
-                    )
-                }
-
-                PageTransitionMode.BUTTON_NAV -> {
-                    ButtonNavReaderView(
-                        uiState = uiState,
-                        renderWidthPx = renderWidthPx,
-                        getCachedPage = getCachedPage,
-                        loadPageBitmap = loadPageBitmap
-                    )
-                }
-
-                PageTransitionMode.HORIZONTAL_PAGER -> {
-                    HorizontalPagerReaderView(
-                        uiState = uiState,
-                        renderWidthPx = renderWidthPx,
-                        getCachedPage = getCachedPage,
-                        loadPageBitmap = loadPageBitmap,
-                        onPageChange = onPageChange
-                    )
-                }
-            }
-        }
-
-        // Fixed Screen-Bound Page Turn Buttons (Only in BUTTON_NAV mode)
-        if (uiState.transitionMode == PageTransitionMode.BUTTON_NAV) {
-            // Fixed Prev Button on Left Screen Edge
-            IconButton(
-                onClick = { onPageChange(uiState.currentPage - 1) },
-                enabled = uiState.currentPage > 1,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = 12.dp)
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f))
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Trang trước",
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+        when (uiState.transitionMode) {
+            PageTransitionMode.VERTICAL_SCROLL -> {
+                VerticalScrollReaderView(
+                    uiState = uiState,
+                    zoomState = zoomState,
+                    renderWidthPx = renderWidthPx,
+                    getCachedPage = getCachedPage,
+                    loadPageBitmap = loadPageBitmap,
+                    ensurePageDimension = ensurePageDimension,
+                    getEffectivePageAspectRatio = getEffectivePageAspectRatio,
+                    onVisiblePageChanged = onVisiblePageChanged,
+                    onLiveScaleChanged = onLiveScaleChanged,
+                    onSingleTap = onSingleTap
                 )
             }
 
-            // Fixed Next Button on Right Screen Edge
-            IconButton(
-                onClick = { onPageChange(uiState.currentPage + 1) },
-                enabled = uiState.currentPage < uiState.totalPages,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 12.dp)
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f))
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                    contentDescription = "Trang sau",
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+            PageTransitionMode.HORIZONTAL_PAGER -> {
+                HorizontalPagerReaderView(
+                    uiState = uiState,
+                    zoomState = zoomState,
+                    renderWidthPx = renderWidthPx,
+                    getCachedPage = getCachedPage,
+                    loadPageBitmap = loadPageBitmap,
+                    loadPageRegion = loadPageRegion,
+                    ensurePageDimension = ensurePageDimension,
+                    getEffectivePageAspectRatio = getEffectivePageAspectRatio,
+                    onVisiblePageChanged = onVisiblePageChanged,
+                    onLiveScaleChanged = onLiveScaleChanged,
+                    onSingleTap = onSingleTap
                 )
             }
-        }
 
-        // Floating Setting Controls Overlay
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
-        ) {
-            if (!isMenuExpanded) {
-                FloatingActionButton(
-                    onClick = { isMenuExpanded = true },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    shape = CircleShape
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = "Cài đặt & Chế độ xem"
-                    )
-                }
-            } else {
-                AnimatedVisibility(
-                    visible = true,
-                    enter = fadeIn() + scaleIn(),
-                    exit = fadeOut() + scaleOut()
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
-                    ) {
-                        // Zoom Slider Bar if Toggled
-                        AnimatedVisibility(
-                            visible = showSlider,
-                            enter = fadeIn(),
-                            exit = fadeOut()
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                tonalElevation = 6.dp,
-                                shadowElevation = 8.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Zoom:",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Slider(
-                                        value = uiState.scale,
-                                        onValueChange = onScaleChange,
-                                        valueRange = 0.5f..4.0f,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "${(uiState.scale * 100).toInt()}%",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-
-                        // Bottom Settings Toolbar Card
-                        Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.98f),
-                            tonalElevation = 8.dp,
-                            shadowElevation = 12.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                // Header Row with Title & Close Icon
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Cài đặt đọc PDF",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(start = 4.dp)
-                                    )
-                                    IconButton(
-                                        onClick = { isMenuExpanded = false },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Đóng menu"
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(6.dp))
-
-                                // Row 1: Page Transition Mode Chips
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceEvenly,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    FilterChip(
-                                        selected = uiState.transitionMode == PageTransitionMode.VERTICAL_SCROLL,
-                                        onClick = { onModeChange(PageTransitionMode.VERTICAL_SCROLL) },
-                                        label = { Text("Cuộn", fontSize = 11.sp) },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.Rounded.SwapVert,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors()
-                                    )
-                                    FilterChip(
-                                        selected = uiState.transitionMode == PageTransitionMode.BUTTON_NAV,
-                                        onClick = { onModeChange(PageTransitionMode.BUTTON_NAV) },
-                                        label = { Text("Nhấn nút", fontSize = 11.sp) },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.Rounded.TouchApp,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors()
-                                    )
-                                    FilterChip(
-                                        selected = uiState.transitionMode == PageTransitionMode.HORIZONTAL_PAGER,
-                                        onClick = { onModeChange(PageTransitionMode.HORIZONTAL_PAGER) },
-                                        label = { Text("Vuốt ngang", fontSize = 11.sp) },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.Rounded.SwapHoriz,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors()
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.height(8.dp))
-
-                                // Row 2: Page Indicator & Zoom Controls
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    // Clickable Page Badge
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        modifier = Modifier.clickable { onOpenJumpDialog() }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Rounded.ViewList,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = "${uiState.currentPage} / ${uiState.totalPages}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                        }
-                                    }
-
-                                    // Zoom percentage button (Toggles slider)
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.secondaryContainer,
-                                        modifier = Modifier.clickable { onToggleSlider() }
-                                    ) {
-                                        Text(
-                                            text = "${(uiState.scale * 100).toInt()}%",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                        )
-                                    }
-
-                                    // Zoom In, Zoom Out & Reset Buttons
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(
-                                            onClick = onZoomOut,
-                                            enabled = uiState.scale > 0.5f,
-                                            modifier = Modifier.size(36.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.Remove, contentDescription = "Thu nhỏ")
-                                        }
-                                        IconButton(
-                                            onClick = onResetScale,
-                                            enabled = uiState.scale != 1.0f,
-                                            modifier = Modifier.size(36.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.AspectRatio, contentDescription = "Vừa màn hình")
-                                        }
-                                        IconButton(
-                                            onClick = onZoomIn,
-                                            enabled = uiState.scale < 4.0f,
-                                            modifier = Modifier.size(36.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.Add, contentDescription = "Phóng to")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+            PageTransitionMode.BUTTON_NAV -> {
+                ButtonNavReaderView(
+                    uiState = uiState,
+                    zoomState = zoomState,
+                    renderWidthPx = renderWidthPx,
+                    isChromeVisible = isChromeVisible,
+                    getCachedPage = getCachedPage,
+                    loadPageBitmap = loadPageBitmap,
+                    loadPageRegion = loadPageRegion,
+                    ensurePageDimension = ensurePageDimension,
+                    getEffectivePageAspectRatio = getEffectivePageAspectRatio,
+                    onGoToPreviousPage = onGoToPreviousPage,
+                    onGoToNextPage = onGoToNextPage,
+                    onLiveScaleChanged = onLiveScaleChanged,
+                    onSingleTap = onSingleTap
+                )
             }
         }
     }
@@ -661,81 +380,294 @@ private fun ReaderContentView(
 @Composable
 private fun VerticalScrollReaderView(
     uiState: ReaderUiState,
+    zoomState: ReaderZoomState,
     renderWidthPx: Int,
-    getCachedPage: (Int, Int) -> Bitmap?,
-    loadPageBitmap: suspend (Int, Int) -> Bitmap?,
-    getPageAspectRatio: (Int) -> Float,
-    onPageChange: (Int) -> Unit
+    getCachedPage: (Int, Int, Int) -> Bitmap?,
+    loadPageBitmap: suspend (Int, Int, Int) -> Bitmap?,
+    ensurePageDimension: suspend (Int) -> Float,
+    getEffectivePageAspectRatio: (Int) -> Float,
+    onVisiblePageChanged: (Int) -> Unit,
+    onLiveScaleChanged: (Float) -> Unit,
+    onSingleTap: () -> Unit
 ) {
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (uiState.currentPage - 1).coerceAtLeast(0))
-    val coroutineScope = rememberCoroutineScope()
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (uiState.currentPage - 1).coerceAtLeast(0)
+    )
+    val density = LocalDensity.current
 
-    LaunchedEffect(uiState.currentPage) {
-        val targetIndex = (uiState.currentPage - 1).coerceIn(0, (uiState.totalPages - 1).coerceAtLeast(0))
-        val firstVisible = listState.firstVisibleItemIndex
-        if (firstVisible != targetIndex) {
-            coroutineScope.launch {
-                if (abs(targetIndex - firstVisible) > 5) {
-                    listState.scrollToItem(targetIndex)
-                } else {
-                    listState.animateScrollToItem(targetIndex)
-                }
+    LaunchedEffect(uiState.navigationRequest?.token) {
+        val request = uiState.navigationRequest ?: return@LaunchedEffect
+        val targetIndex =
+            (request.targetPage - 1).coerceIn(0, (uiState.totalPages - 1).coerceAtLeast(0))
+        val currentIndex = listState.firstVisibleItemIndex
+        if (currentIndex != targetIndex || listState.firstVisibleItemScrollOffset != 0) {
+            if (!request.smooth || abs(targetIndex - currentIndex) > 5) {
+                listState.scrollToItem(targetIndex)
+            } else {
+                listState.animateScrollToItem(targetIndex)
             }
         }
     }
 
     LaunchedEffect(listState) {
-        snapshotFlow { listState.firstVisibleItemIndex }.collect { visibleIndex ->
-            onPageChange(visibleIndex + 1)
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val vpStart = info.viewportStartOffset
+            val vpEnd = info.viewportEndOffset
+            val items = info.visibleItemsInfo
+            if (items.isEmpty()) {
+                -1
+            } else {
+                var bestIndex = items.first().index
+                var bestOverlap = -1
+                for (item in items) {
+                    val itemStart = item.offset
+                    val itemEnd = item.offset + item.size
+                    val overlap = max(0, min(itemEnd, vpEnd) - max(itemStart, vpStart))
+                    if (overlap > bestOverlap) {
+                        bestOverlap = overlap
+                        bestIndex = item.index
+                    }
+                }
+                bestIndex
+            }
+        }
+            .distinctUntilChanged()
+            .collect { visibleIndex ->
+                if (visibleIndex >= 0) {
+                    onVisiblePageChanged(visibleIndex + 1)
+                }
+            }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val vpWidthPx = constraints.maxWidth.toFloat()
+        val vpHeightPx = constraints.maxHeight.toFloat()
+        val horizontalPadDp = 12.dp
+        val verticalPadDp = 12.dp
+        val horizontalPadPx = with(density) { horizontalPadDp.toPx() }
+        val verticalPadPx = with(density) { verticalPadDp.toPx() }
+
+        ReaderZoomableViewport(
+            zoomState = zoomState,
+            contentWidthPx = vpWidthPx,
+            contentHeightPx = vpHeightPx,
+            isVerticalScrollMode = true,
+            verticalScrollDispatch = { deltaUnscaled -> listState.dispatchRawDelta(deltaUnscaled) },
+            onLiveScaleChanged = onLiveScaleChanged,
+            onSingleTap = onSingleTap,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(
+                    start = horizontalPadDp,
+                    end = horizontalPadDp,
+                    top = 80.dp,
+                    bottom = 120.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(
+                    count = uiState.totalPages,
+                    key = { index -> "${uiState.sessionId}_$index" }
+                ) { index ->
+                    LaunchedEffect(uiState.sessionId, index) {
+                        ensurePageDimension(index)
+                    }
+
+                    val effectiveAspect = getEffectivePageAspectRatio(index)
+                    val safeAspect = effectiveAspect.coerceIn(0.15f, 6.0f)
+                    val itemWidthPx = when (uiState.fitMode) {
+                        ReaderFitMode.FIT_WIDTH -> (vpWidthPx - horizontalPadPx * 2f).coerceAtLeast(
+                            1f
+                        )
+
+                        ReaderFitMode.FIT_PAGE -> {
+                            val availW = (vpWidthPx - horizontalPadPx * 2f).coerceAtLeast(1f)
+                            val availH = (vpHeightPx - verticalPadPx * 2f).coerceAtLeast(1f)
+                            if (availW / availH > safeAspect) availH * safeAspect else availW
+                        }
+                    }
+                    val itemHeightPx = itemWidthPx / safeAspect
+                    val itemWidthDp = with(density) { itemWidthPx.toDp() }
+                    val itemHeightDp = with(density) { itemHeightPx.toDp() }
+
+                    Surface(
+                        shadowElevation = 6.dp,
+                        shape = RoundedCornerShape(4.dp),
+                        color = Color.White,
+                        modifier = Modifier.size(width = itemWidthDp, height = itemHeightDp)
+                    ) {
+                        LazyPdfPageImage(
+                            sessionId = uiState.sessionId,
+                            pageIndex = index,
+                            targetWidthPx = renderWidthPx,
+                            aspectRatio = null,
+                            contentDescription = "Trang ${index + 1}",
+                            getCachedBitmap = { pIdx, wPx ->
+                                getCachedPage(pIdx, wPx, uiState.rotationDegrees)
+                            },
+                            loadBitmap = { pIdx, wPx ->
+                                loadPageBitmap(pIdx, wPx, uiState.rotationDegrees)
+                            },
+                            contentScale = ContentScale.FillBounds,
+                            renderKey = uiState.rotationDegrees,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HorizontalPagerReaderView(
+    uiState: ReaderUiState,
+    zoomState: ReaderZoomState,
+    renderWidthPx: Int,
+    getCachedPage: (Int, Int, Int) -> Bitmap?,
+    loadPageBitmap: suspend (Int, Int, Int) -> Bitmap?,
+    loadPageRegion: suspend (Int, PdfNormalizedRect, Int, Int, Int) -> Bitmap?,
+    ensurePageDimension: suspend (Int) -> Float,
+    getEffectivePageAspectRatio: (Int) -> Float,
+    onVisiblePageChanged: (Int) -> Unit,
+    onLiveScaleChanged: (Float) -> Unit,
+    onSingleTap: () -> Unit
+) {
+    val pagerState = rememberPagerState(
+        initialPage = (uiState.currentPage - 1).coerceIn(
+            0,
+            (uiState.totalPages - 1).coerceAtLeast(0)
+        ),
+        pageCount = { uiState.totalPages }
+    )
+    val density = LocalDensity.current
+
+    LaunchedEffect(uiState.navigationRequest?.token) {
+        val request = uiState.navigationRequest ?: return@LaunchedEffect
+        val targetIndex =
+            (request.targetPage - 1).coerceIn(0, (uiState.totalPages - 1).coerceAtLeast(0))
+        if (pagerState.currentPage != targetIndex) {
+            if (request.smooth && abs(targetIndex - pagerState.currentPage) <= 3) {
+                pagerState.animateScrollToPage(targetIndex)
+            } else {
+                pagerState.scrollToPage(targetIndex)
+            }
         }
     }
 
-    LazyColumn(
-        state = listState,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        items(
-            count = uiState.totalPages,
-            key = { index -> "${uiState.sessionId}_$index" }
-        ) { index ->
-            Card(
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                shape = RoundedCornerShape(8.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        shape = RoundedCornerShape(8.dp)
-                    )
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    LazyPdfPageImage(
-                        sessionId = uiState.sessionId,
-                        pageIndex = index,
-                        targetWidthPx = renderWidthPx,
-                        aspectRatio = getPageAspectRatio(index),
-                        contentDescription = "Trang ${index + 1}",
-                        getCachedBitmap = getCachedPage,
-                        loadBitmap = loadPageBitmap,
-                        contentScale = ContentScale.FillWidth,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .padding(vertical = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Trang ${index + 1}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }
+            .distinctUntilChanged()
+            .collect { settled ->
+                zoomState.resetImmediate()
+                onLiveScaleChanged(ReaderViewportMath.MIN_SCALE)
+                onVisiblePageChanged(settled + 1)
+            }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val vpWidthPx = constraints.maxWidth.toFloat()
+        val vpHeightPx = constraints.maxHeight.toFloat()
+        val padPx = with(density) { 12.dp.toPx() }
+
+        val activePageIndex =
+            pagerState.currentPage.coerceIn(0, (uiState.totalPages - 1).coerceAtLeast(0))
+        val activeAspect = getEffectivePageAspectRatio(activePageIndex)
+        val activePageRect = remember(vpWidthPx, vpHeightPx, activeAspect, uiState.fitMode, padPx) {
+            ReaderViewportMath.computeFittedPageRect(
+                viewportWidth = vpWidthPx,
+                viewportHeight = vpHeightPx,
+                effectiveAspectRatio = activeAspect,
+                fitMode = uiState.fitMode,
+                horizontalPaddingPx = padPx,
+                verticalPaddingPx = padPx
+            )
+        }
+
+        ReaderZoomableViewport(
+            zoomState = zoomState,
+            contentWidthPx = activePageRect.width,
+            contentHeightPx = activePageRect.height,
+            isVerticalScrollMode = false,
+            verticalScrollDispatch = null,
+            onLiveScaleChanged = onLiveScaleChanged,
+            onSingleTap = onSingleTap,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = !zoomState.isZoomed,
+                pageSpacing = 16.dp,
+                modifier = Modifier.fillMaxSize()
+            ) { pageIndex ->
+                LaunchedEffect(uiState.sessionId, pageIndex) {
+                    ensurePageDimension(pageIndex)
+                }
+
+                val effectiveAspect = getEffectivePageAspectRatio(pageIndex)
+                val pageRect =
+                    remember(vpWidthPx, vpHeightPx, effectiveAspect, uiState.fitMode, padPx) {
+                        ReaderViewportMath.computeFittedPageRect(
+                            viewportWidth = vpWidthPx,
+                            viewportHeight = vpHeightPx,
+                            effectiveAspectRatio = effectiveAspect,
+                            fitMode = uiState.fitMode,
+                            horizontalPaddingPx = padPx,
+                            verticalPaddingPx = padPx
                         )
+                    }
+                val pageWidthDp = with(density) { pageRect.width.toDp() }
+                val pageHeightDp = with(density) { pageRect.height.toDp() }
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Surface(
+                        shadowElevation = 6.dp,
+                        shape = RoundedCornerShape(4.dp),
+                        color = Color.White,
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(
+                                    pageRect.left.roundToInt(),
+                                    pageRect.top.roundToInt()
+                                )
+                            }
+                            .size(width = pageWidthDp, height = pageHeightDp)
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyPdfPageImage(
+                                sessionId = uiState.sessionId,
+                                pageIndex = pageIndex,
+                                targetWidthPx = renderWidthPx,
+                                aspectRatio = null,
+                                contentDescription = "Trang ${pageIndex + 1}",
+                                getCachedBitmap = { pIdx, wPx ->
+                                    getCachedPage(pIdx, wPx, uiState.rotationDegrees)
+                                },
+                                loadBitmap = { pIdx, wPx ->
+                                    loadPageBitmap(pIdx, wPx, uiState.rotationDegrees)
+                                },
+                                contentScale = ContentScale.FillBounds,
+                                renderKey = uiState.rotationDegrees,
+                                modifier = Modifier.fillMaxSize()
+                            )
+
+                            if (pageIndex == pagerState.currentPage) {
+                                CrispZoomTileOverlay(
+                                    sessionId = uiState.sessionId,
+                                    pageIndex = pageIndex,
+                                    rotationDegrees = uiState.rotationDegrees,
+                                    zoomState = zoomState,
+                                    pageRect = pageRect,
+                                    loadPageRegion = loadPageRegion,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -746,116 +678,204 @@ private fun VerticalScrollReaderView(
 @Composable
 private fun ButtonNavReaderView(
     uiState: ReaderUiState,
+    zoomState: ReaderZoomState,
     renderWidthPx: Int,
-    getCachedPage: (Int, Int) -> Bitmap?,
-    loadPageBitmap: suspend (Int, Int) -> Bitmap?
+    isChromeVisible: Boolean,
+    getCachedPage: (Int, Int, Int) -> Bitmap?,
+    loadPageBitmap: suspend (Int, Int, Int) -> Bitmap?,
+    loadPageRegion: suspend (Int, PdfNormalizedRect, Int, Int, Int) -> Bitmap?,
+    ensurePageDimension: suspend (Int) -> Float,
+    getEffectivePageAspectRatio: (Int) -> Float,
+    onGoToPreviousPage: () -> Unit,
+    onGoToNextPage: () -> Unit,
+    onLiveScaleChanged: (Float) -> Unit,
+    onSingleTap: () -> Unit
 ) {
-    val currentPageIndex = (uiState.currentPage - 1).coerceIn(0, (uiState.totalPages - 1).coerceAtLeast(0))
+    val currentPageIndex =
+        (uiState.currentPage - 1).coerceIn(0, (uiState.totalPages - 1).coerceAtLeast(0))
+    val density = LocalDensity.current
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (uiState.totalPages > 0) {
-            Card(
-                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-                shape = RoundedCornerShape(8.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                modifier = Modifier
-                    .padding(16.dp)
-                    .align(Alignment.Center)
-            ) {
-                LazyPdfPageImage(
-                    sessionId = uiState.sessionId,
-                    pageIndex = currentPageIndex,
-                    targetWidthPx = renderWidthPx,
-                    contentDescription = "Trang ${uiState.currentPage}",
-                    getCachedBitmap = getCachedPage,
-                    loadBitmap = loadPageBitmap,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
+    LaunchedEffect(uiState.sessionId, currentPageIndex) {
+        ensurePageDimension(currentPageIndex)
+        zoomState.resetImmediate()
+        onLiveScaleChanged(ReaderViewportMath.MIN_SCALE)
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val vpWidthPx = constraints.maxWidth.toFloat()
+        val vpHeightPx = constraints.maxHeight.toFloat()
+        val padPx = with(density) { 12.dp.toPx() }
+        val effectiveAspect = getEffectivePageAspectRatio(currentPageIndex)
+        val pageRect = remember(vpWidthPx, vpHeightPx, effectiveAspect, uiState.fitMode, padPx) {
+            ReaderViewportMath.computeFittedPageRect(
+                viewportWidth = vpWidthPx,
+                viewportHeight = vpHeightPx,
+                effectiveAspectRatio = effectiveAspect,
+                fitMode = uiState.fitMode,
+                horizontalPaddingPx = padPx,
+                verticalPaddingPx = padPx
+            )
+        }
+        val pageWidthDp = with(density) { pageRect.width.toDp() }
+        val pageHeightDp = with(density) { pageRect.height.toDp() }
+
+        ReaderZoomableViewport(
+            zoomState = zoomState,
+            contentWidthPx = pageRect.width,
+            contentHeightPx = pageRect.height,
+            isVerticalScrollMode = false,
+            verticalScrollDispatch = null,
+            onLiveScaleChanged = onLiveScaleChanged,
+            onSingleTap = onSingleTap,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            if (uiState.totalPages > 0) {
+                Surface(
+                    shadowElevation = 6.dp,
+                    shape = RoundedCornerShape(4.dp),
+                    color = Color.White,
+                    modifier = Modifier
+                        .offset { IntOffset(pageRect.left.roundToInt(), pageRect.top.roundToInt()) }
+                        .size(width = pageWidthDp, height = pageHeightDp)
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LazyPdfPageImage(
+                            sessionId = uiState.sessionId,
+                            pageIndex = currentPageIndex,
+                            targetWidthPx = renderWidthPx,
+                            aspectRatio = null,
+                            contentDescription = "Trang ${uiState.currentPage}",
+                            getCachedBitmap = { pIdx, wPx ->
+                                getCachedPage(pIdx, wPx, uiState.rotationDegrees)
+                            },
+                            loadBitmap = { pIdx, wPx ->
+                                loadPageBitmap(pIdx, wPx, uiState.rotationDegrees)
+                            },
+                            contentScale = ContentScale.FillBounds,
+                            renderKey = uiState.rotationDegrees,
+                            modifier = Modifier.fillMaxSize()
+                        )
+
+                        CrispZoomTileOverlay(
+                            sessionId = uiState.sessionId,
+                            pageIndex = currentPageIndex,
+                            rotationDegrees = uiState.rotationDegrees,
+                            zoomState = zoomState,
+                            pageRect = pageRect,
+                            loadPageRegion = loadPageRegion,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
             }
         }
+
+        ReaderEdgePageButtons(
+            visible = isChromeVisible && !zoomState.isZoomed && uiState.totalPages > 1,
+            canGoPrev = uiState.currentPage > 1,
+            canGoNext = uiState.currentPage < uiState.totalPages,
+            onPrev = onGoToPreviousPage,
+            onNext = onGoToNextPage,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 
+@Preview(name = "Reader Screen Portrait", showBackground = true)
 @Composable
-private fun HorizontalPagerReaderView(
-    uiState: ReaderUiState,
-    renderWidthPx: Int,
-    getCachedPage: (Int, Int) -> Bitmap?,
-    loadPageBitmap: suspend (Int, Int) -> Bitmap?,
-    onPageChange: (Int) -> Unit
-) {
-    val pagerState = rememberPagerState(
-        initialPage = (uiState.currentPage - 1).coerceIn(0, (uiState.totalPages - 1).coerceAtLeast(0)),
-        pageCount = { uiState.totalPages }
-    )
-    val coroutineScope = rememberCoroutineScope()
-
-    LaunchedEffect(uiState.currentPage) {
-        if (pagerState.currentPage + 1 != uiState.currentPage) {
-            coroutineScope.launch {
-                pagerState.animateScrollToPage((uiState.currentPage - 1).coerceIn(0, (uiState.totalPages - 1).coerceAtLeast(0)))
-            }
-        }
-    }
-
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }.collect { index ->
-            onPageChange(index + 1)
-        }
-    }
-
-    HorizontalPager(
-        state = pagerState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 24.dp),
-        pageSpacing = 16.dp
-    ) { pageIndex ->
-        Card(
-            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-            shape = RoundedCornerShape(8.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            LazyPdfPageImage(
-                sessionId = uiState.sessionId,
-                pageIndex = pageIndex,
-                targetWidthPx = renderWidthPx,
-                contentDescription = "Trang ${pageIndex + 1}",
-                getCachedBitmap = getCachedPage,
-                loadBitmap = loadPageBitmap,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
+private fun ReaderScreenPortraitPreview() {
+    DocForgePDFTheme {
+        val sampleState = ReaderUiState(
+            fileName = "BaoCao_TaiChinh_2026.pdf",
+            currentPage = 3,
+            totalPages = 24,
+            scale = 1.25f,
+            transitionMode = PageTransitionMode.HORIZONTAL_PAGER,
+            fitMode = ReaderFitMode.FIT_PAGE
+        )
+        Box(modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFE6EAF0))) {
+            ReaderTopBarOverlay(
+                visible = true,
+                fileName = sampleState.fileName,
+                currentPage = sampleState.currentPage,
+                totalPages = sampleState.totalPages,
+                canEdit = true,
+                onBack = {},
+                onEditPdf = {},
+                onOpenJumpDialog = {},
+                onPickFile = {},
+                onOpenDrawer = {},
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+            ReaderBottomHudOverlay(
+                visible = true,
+                uiState = sampleState,
+                isLandscape = false,
+                onScrubCommit = {},
+                onOpenJumpDialog = {},
+                onToggleFitMode = {},
+                onRotateClockwise = {},
+                onZoomOut = {},
+                onResetZoom = {},
+                onZoomIn = {},
+                onOpenSettingsSheet = {},
+                modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
     }
 }
 
-@Preview(name = "Reader Screen Loaded", showBackground = true)
+@Preview(
+    name = "Reader Screen Landscape",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    widthDp = 800,
+    heightDp = 360
+)
 @Composable
-private fun ReaderScreenPreview() {
+private fun ReaderScreenLandscapePreview() {
     DocForgePDFTheme {
-        ReaderContentView(
-            uiState = ReaderUiState(
-                fileName = "DocForge_Sample.pdf",
-                currentPage = 3,
-                totalPages = 12,
-                scale = 1.25f,
-                transitionMode = PageTransitionMode.VERTICAL_SCROLL
-            ),
-            renderWidthPx = 1080,
-            getCachedPage = { _, _ -> null },
-            loadPageBitmap = { _, _ -> null },
-            getPageAspectRatio = { 0.707f },
-            onPageChange = {},
-            onScaleChange = {},
-            onResetScale = {},
-            onModeChange = {},
-            onZoomIn = {},
-            onZoomOut = {},
-            onOpenJumpDialog = {},
-            showSlider = false,
-            onToggleSlider = {}
+        val sampleState = ReaderUiState(
+            fileName = "Presentation_Landscape.pdf",
+            currentPage = 2,
+            totalPages = 10,
+            scale = 2.0f,
+            rotationDegrees = 90,
+            transitionMode = PageTransitionMode.HORIZONTAL_PAGER,
+            fitMode = ReaderFitMode.FIT_PAGE
         )
+        Box(modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF16191F))) {
+            ReaderTopBarOverlay(
+                visible = true,
+                fileName = sampleState.fileName,
+                currentPage = sampleState.currentPage,
+                totalPages = sampleState.totalPages,
+                canEdit = false,
+                onBack = {},
+                onEditPdf = {},
+                onOpenJumpDialog = {},
+                onPickFile = {},
+                onOpenDrawer = {},
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+            ReaderBottomHudOverlay(
+                visible = true,
+                uiState = sampleState,
+                isLandscape = true,
+                onScrubCommit = {},
+                onOpenJumpDialog = {},
+                onToggleFitMode = {},
+                onRotateClockwise = {},
+                onZoomOut = {},
+                onResetZoom = {},
+                onZoomIn = {},
+                onOpenSettingsSheet = {},
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
     }
 }

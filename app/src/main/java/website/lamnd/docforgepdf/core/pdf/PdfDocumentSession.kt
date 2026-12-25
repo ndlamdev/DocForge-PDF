@@ -3,6 +3,7 @@ package website.lamnd.docforgepdf.core.pdf
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -62,9 +63,21 @@ data class PdfPageDimension(
         get() = if (heightPt > 0 && widthPt > 0) widthPt.toFloat() / heightPt.toFloat() else 0.707f
 }
 
+data class PdfNormalizedRect(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float
+) {
+    val width: Float get() = (right - left).coerceAtLeast(0f)
+    val height: Float get() = (bottom - top).coerceAtLeast(0f)
+    val isValid: Boolean get() = width > 0.001f && height > 0.001f
+}
+
 data class PdfRenderKey(
     val pageIndex: Int,
-    val widthBucketPx: Int
+    val widthBucketPx: Int,
+    val rotationDegrees: Int = 0
 )
 
 data class PdfSessionConfig(
@@ -133,11 +146,13 @@ class PdfDocumentSession private constructor(
     fun getCachedPage(
         pageIndex: Int,
         targetWidthPx: Int,
-        allowLowerResFallback: Boolean = false
+        allowLowerResFallback: Boolean = false,
+        rotationDegrees: Int = 0
     ): Bitmap? {
         if (isClosed || pageIndex !in 0 until pageCount) return null
+        val normRot = normalizeRotation(rotationDegrees)
         val targetBucket = bucketWidth(targetWidthPx)
-        val exact = cache.get(PdfRenderKey(pageIndex, targetBucket))
+        val exact = cache.get(PdfRenderKey(pageIndex, targetBucket, normRot))
         if (exact != null && !exact.isRecycled) return exact
 
         val snapshot = cache.snapshot()
@@ -147,7 +162,7 @@ class PdfDocumentSession private constructor(
         var bestLowerBmp: Bitmap? = null
 
         for ((key, bmp) in snapshot) {
-            if (key.pageIndex != pageIndex || bmp.isRecycled) continue
+            if (key.pageIndex != pageIndex || key.rotationDegrees != normRot || bmp.isRecycled) continue
             if (key.widthBucketPx >= targetBucket) {
                 if (bestHigherKey == null || key.widthBucketPx < bestHigherKey.widthBucketPx) {
                     bestHigherKey = key
@@ -191,25 +206,47 @@ class PdfDocumentSession private constructor(
         }
     }
 
-    suspend fun renderPage(pageIndex: Int, targetWidthPx: Int): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun renderPage(
+        pageIndex: Int,
+        targetWidthPx: Int,
+        rotationDegrees: Int = 0
+    ): Bitmap? = withContext(Dispatchers.IO) {
         if (isClosed || pageIndex !in 0 until pageCount) return@withContext null
+        val normRot = normalizeRotation(rotationDegrees)
         val targetBucket = bucketWidth(targetWidthPx)
-        getCachedPage(pageIndex, targetBucket, allowLowerResFallback = false)?.let { return@withContext it }
+        getCachedPage(pageIndex, targetBucket, allowLowerResFallback = false, rotationDegrees = normRot)
+            ?.let { return@withContext it }
 
         mutex.withLock {
             coroutineContext.ensureActive()
             if (isClosed) return@withLock null
-            getCachedPage(pageIndex, targetBucket, allowLowerResFallback = false)?.let { return@withLock it }
+            getCachedPage(pageIndex, targetBucket, allowLowerResFallback = false, rotationDegrees = normRot)
+                ?.let { return@withLock it }
             val r = renderer ?: return@withLock null
             try {
                 r.openPage(pageIndex).use { page ->
-                    dimensions[pageIndex] = PdfPageDimension(pageIndex, page.width, page.height)
-                    val (outW, outH) = computeRenderSize(page.width, page.height, targetBucket, config)
+                    val pageW = page.width
+                    val pageH = page.height
+                    dimensions[pageIndex] = PdfPageDimension(pageIndex, pageW, pageH)
+                    val isQuarterTurn = normRot == 90 || normRot == 270
+                    val effW = if (isQuarterTurn) pageH else pageW
+                    val effH = if (isQuarterTurn) pageW else pageH
+                    val (outW, outH) = computeRenderSize(effW, effH, targetBucket, config)
                     // PdfRenderer requires ARGB_8888; white base prevents transparent PDFs from appearing dark.
                     val bitmap = createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
                     bitmap.eraseColor(Color.WHITE)
-                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    cache.put(PdfRenderKey(pageIndex, targetBucket), bitmap)
+                    val matrix = if (normRot == 0) {
+                        null
+                    } else {
+                        buildRotationMatrix(pageW, pageH, normRot).apply {
+                            postScale(
+                                outW.toFloat() / effW.coerceAtLeast(1).toFloat(),
+                                outH.toFloat() / effH.coerceAtLeast(1).toFloat()
+                            )
+                        }
+                    }
+                    page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    cache.put(PdfRenderKey(pageIndex, targetBucket, normRot), bitmap)
                     bitmap
                 }
             } catch (e: CancellationException) {
@@ -220,6 +257,83 @@ class PdfDocumentSession private constructor(
         }
     }
 
+    suspend fun renderPageRegion(
+        pageIndex: Int,
+        region: PdfNormalizedRect,
+        outputWidthPx: Int,
+        outputHeightPx: Int,
+        rotationDegrees: Int = 0
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        if (isClosed || pageIndex !in 0 until pageCount) return@withContext null
+        val normRot = normalizeRotation(rotationDegrees)
+        val clampedLeft = region.left.coerceIn(0f, 1f)
+        val clampedTop = region.top.coerceIn(0f, 1f)
+        val clampedRight = region.right.coerceIn(0f, 1f)
+        val clampedBottom = region.bottom.coerceIn(0f, 1f)
+        val clampedRegion = PdfNormalizedRect(clampedLeft, clampedTop, clampedRight, clampedBottom)
+        if (!clampedRegion.isValid) return@withContext null
+
+        mutex.withLock {
+            coroutineContext.ensureActive()
+            if (isClosed) return@withLock null
+            val r = renderer ?: return@withLock null
+            try {
+                r.openPage(pageIndex).use { page ->
+                    val pageW = page.width
+                    val pageH = page.height
+                    dimensions[pageIndex] = PdfPageDimension(pageIndex, pageW, pageH)
+                    val isQuarterTurn = normRot == 90 || normRot == 270
+                    val effW = (if (isQuarterTurn) pageH else pageW).coerceAtLeast(1)
+                    val effH = (if (isQuarterTurn) pageW else pageH).coerceAtLeast(1)
+                    val effAspect = effW.toFloat() / effH.toFloat()
+                    val (outW, outH) = computeRegionRenderSize(
+                        regionWidthRatio = clampedRegion.width,
+                        regionHeightRatio = clampedRegion.height,
+                        effectivePageAspectRatio = effAspect,
+                        requestedMaxWidthPx = outputWidthPx,
+                        requestedMaxHeightPx = outputHeightPx
+                    )
+                    val bitmap = createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(Color.WHITE)
+
+                    val matrix = buildRotationMatrix(pageW, pageH, normRot)
+                    val regionLeftPx = clampedRegion.left * effW
+                    val regionTopPx = clampedRegion.top * effH
+                    val regionWPx = (clampedRegion.width * effW).coerceAtLeast(0.001f)
+                    val regionHPx = (clampedRegion.height * effH).coerceAtLeast(0.001f)
+                    matrix.postTranslate(-regionLeftPx, -regionTopPx)
+                    matrix.postScale(outW.toFloat() / regionWPx, outH.toFloat() / regionHPx)
+
+                    page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    // Do not insert region tiles into the main LRU cache so full-page entries stay warm.
+                    bitmap
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    private fun buildRotationMatrix(pageW: Int, pageH: Int, normalizedRotation: Int): Matrix =
+        Matrix().apply {
+            when (normalizedRotation) {
+                90 -> {
+                    postRotate(90f)
+                    postTranslate(pageH.toFloat(), 0f)
+                }
+                180 -> {
+                    postRotate(180f)
+                    postTranslate(pageW.toFloat(), pageH.toFloat())
+                }
+                270 -> {
+                    postRotate(270f)
+                    postTranslate(0f, pageW.toFloat())
+                }
+            }
+        }
+
     suspend fun renderThumbnail(pageIndex: Int, targetWidthPx: Int = 240): Bitmap? =
         renderPage(pageIndex, targetWidthPx)
 
@@ -227,22 +341,24 @@ class PdfDocumentSession private constructor(
         scope: CoroutineScope,
         centerPage: Int,
         radius: Int = 2,
-        targetWidthPx: Int
+        targetWidthPx: Int,
+        rotationDegrees: Int = 0
     ) {
         if (isClosed || pageCount <= 1) return
         prefetchJob?.cancel()
         val indices = computePrefetchIndices(centerPage, radius, pageCount)
         if (indices.isEmpty()) return
+        val normRot = normalizeRotation(rotationDegrees)
 
         prefetchJob = scope.launch(Dispatchers.IO) {
             val targetBucket = bucketWidth(targetWidthPx)
             for (idx in indices) {
                 ensureActive()
                 if (isClosed) break
-                if (getCachedPage(idx, targetBucket, allowLowerResFallback = false) != null) continue
+                if (getCachedPage(idx, targetBucket, allowLowerResFallback = false, rotationDegrees = normRot) != null) continue
                 yield()
                 if (mutex.isLocked) continue
-                renderPage(idx, targetBucket)
+                renderPage(idx, targetBucket, normRot)
             }
         }
     }
@@ -418,6 +534,66 @@ class PdfDocumentSession private constructor(
                 close()
             } catch (_: Exception) {
             }
+        }
+
+        fun normalizeRotation(degrees: Int): Int {
+            val mod = ((degrees % 360) + 360) % 360
+            return ((mod + 45) / 90 * 90) % 360
+        }
+
+        fun effectiveAspectRatio(rawAspectRatio: Float, rotationDegrees: Int): Float {
+            val safeRaw = if (!rawAspectRatio.isFinite() || rawAspectRatio <= 0f) 0.707f else rawAspectRatio
+            val normRot = normalizeRotation(rotationDegrees)
+            return if (normRot == 90 || normRot == 270) 1f / safeRaw else safeRaw
+        }
+
+        fun computeRegionRenderSize(
+            regionWidthRatio: Float,
+            regionHeightRatio: Float,
+            effectivePageAspectRatio: Float,
+            requestedMaxWidthPx: Int,
+            requestedMaxHeightPx: Int,
+            maxDimensionPx: Int = 2048,
+            maxPixels: Int = 4_000_000
+        ): Pair<Int, Int> {
+            val safeMaxDim = maxDimensionPx.coerceAtLeast(1)
+            val safeMaxPixels = maxPixels.coerceAtLeast(1).toDouble()
+            val safeReqW = requestedMaxWidthPx.coerceIn(1, safeMaxDim).toDouble()
+            val safeReqH = requestedMaxHeightPx.coerceIn(1, safeMaxDim).toDouble()
+            val safeEffAspect = if (!effectivePageAspectRatio.isFinite() || effectivePageAspectRatio <= 0f) {
+                0.707
+            } else {
+                effectivePageAspectRatio.toDouble()
+            }
+            val safeRegW = regionWidthRatio.coerceAtLeast(0.001f).toDouble()
+            val safeRegH = regionHeightRatio.coerceAtLeast(0.001f).toDouble()
+            val regionAspect = (safeRegW * safeEffAspect) / safeRegH
+
+            var outW: Double
+            var outH: Double
+            if (safeReqW / safeReqH > regionAspect) {
+                outH = safeReqH
+                outW = outH * regionAspect
+            } else {
+                outW = safeReqW
+                outH = outW / regionAspect
+            }
+
+            val longest = maxOf(outW, outH)
+            if (longest > safeMaxDim) {
+                val scale = safeMaxDim / longest
+                outW *= scale
+                outH *= scale
+            }
+
+            val pixels = outW * outH
+            if (pixels > safeMaxPixels) {
+                val scale = sqrt(safeMaxPixels / pixels)
+                outW *= scale
+                outH *= scale
+            }
+
+            return outW.roundToInt().coerceAtLeast(1) to outH.roundToInt().coerceAtLeast(1)
         }
 
         fun bucketWidth(targetWidthPx: Int, config: PdfSessionConfig): Int {

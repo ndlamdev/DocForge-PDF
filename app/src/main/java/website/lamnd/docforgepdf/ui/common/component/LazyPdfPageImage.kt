@@ -35,14 +35,15 @@ fun LazyPdfPageImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Fit,
     rotationDegrees: Float = 0f,
+    renderKey: Any = Unit,
     placeholder: @Composable BoxScope.() -> Unit = { DefaultPdfPagePlaceholder() }
 ) {
-    // Keep existing bitmap while only targetWidthPx changes (zoom upgrade) to avoid flicker.
+    // Keep existing bitmap while only targetWidthPx or renderKey changes (zoom/rotate upgrade) to avoid flicker.
     var bitmap by remember(sessionId, pageIndex) {
         mutableStateOf(getCachedBitmap(pageIndex, targetWidthPx))
     }
 
-    LaunchedEffect(sessionId, pageIndex, targetWidthPx) {
+    LaunchedEffect(sessionId, pageIndex, targetWidthPx, renderKey) {
         val cached = getCachedBitmap(pageIndex, targetWidthPx)
         if (cached != null && !cached.isRecycled && cached.width >= targetWidthPx - 128) {
             bitmap = cached

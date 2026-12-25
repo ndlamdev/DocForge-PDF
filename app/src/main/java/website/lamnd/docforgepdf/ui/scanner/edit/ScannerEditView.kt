@@ -1,5 +1,6 @@
 package website.lamnd.docforgepdf.ui.scanner.edit
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FilterBAndW
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -76,12 +79,17 @@ import website.lamnd.docforgepdf.ui.scanner.crop.QuadCropView
 fun ScannerEditView(
     pages: List<ScannedPage>,
     selectedPageIndex: Int,
+    previewBitmap: Bitmap?,
+    thumbnails: Map<String, Bitmap>,
+    isProcessingPreview: Boolean,
+    isDetectingQuad: Boolean,
     isExporting: Boolean,
     exportMessage: String?,
     onSelectPage: (Int) -> Unit,
     onUpdateQuad: (Int, QuadPoints) -> Unit,
     onUpdateFilter: (Int, ImageFilterType) -> Unit,
     onRotatePage: (Int) -> Unit,
+    onAutoDetectPage: (Int) -> Unit,
     onDeletePage: (Int) -> Unit,
     onAddMorePages: () -> Unit,
     onBackToCamera: () -> Unit,
@@ -153,19 +161,21 @@ fun ScannerEditView(
                             }
                         )
                     } else {
-                        val processedBitmap = remember(currentPage) {
-                            currentPage.getProcessedBitmap()
-                        }
+                        val displayBitmap = previewBitmap ?: currentPage.originalBitmap
+                        val imageBitmap = remember(displayBitmap) { displayBitmap.asImageBitmap() }
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
-                                bitmap = processedBitmap.asImageBitmap(),
+                                bitmap = imageBitmap,
                                 contentDescription = "Processed Preview",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize()
                             )
+                            if (isProcessingPreview || isDetectingQuad) {
+                                CircularProgressIndicator()
+                            }
                         }
                     }
 
@@ -211,6 +221,15 @@ fun ScannerEditView(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.RotateRight,
                             contentDescription = "Rotate"
+                        )
+                    }
+                    IconButton(
+                        onClick = { onAutoDetectPage(selectedPageIndex) },
+                        enabled = !isDetectingQuad
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoFixHigh,
+                            contentDescription = "Tự nhận diện lại"
                         )
                     }
                     IconButton(onClick = onAddMorePages) {
@@ -290,11 +309,10 @@ fun ScannerEditView(
                                     )
                                     .clickable { onSelectPage(index) }
                             ) {
-                                val thumbBitmap = remember(page) {
-                                    page.getProcessedBitmap()
-                                }
+                                val thumbBitmap = thumbnails[page.id] ?: page.originalBitmap
+                                val thumbImageBitmap = remember(thumbBitmap) { thumbBitmap.asImageBitmap() }
                                 Image(
-                                    bitmap = thumbBitmap.asImageBitmap(),
+                                    bitmap = thumbImageBitmap,
                                     contentDescription = "Page ${index + 1}",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()

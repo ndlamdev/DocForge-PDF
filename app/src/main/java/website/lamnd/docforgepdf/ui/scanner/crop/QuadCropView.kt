@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -142,6 +143,11 @@ private fun CropOverlay(
     modifier: Modifier = Modifier
 ) {
     var latestQuadPoints by remember { mutableStateOf(quadPoints) }
+    LaunchedEffect(quadPoints, activeCornerIndex) {
+        if (activeCornerIndex == null) {
+            latestQuadPoints = quadPoints
+        }
+    }
     val latestOnQuadPointsChanged by rememberUpdatedState(onQuadPointsChanged)
     val latestOnActiveCornerChanged by rememberUpdatedState(onActiveCornerChanged)
     val latestOnDraggedPositionChanged by rememberUpdatedState(onDraggedPositionChanged)

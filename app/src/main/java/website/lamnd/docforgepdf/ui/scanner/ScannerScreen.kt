@@ -80,13 +80,13 @@ fun ScannerScreen(
     when (val state = uiState) {
         is ScannerUiState.CameraView -> {
             CameraXScannerView(
-                capturedPagesCount = 0,
-                lastCapturedThumbnail = null,
-                onPageCaptured = { bitmap ->
-                    viewModel.addPage(bitmap)
+                capturedPagesCount = state.capturedPagesCount,
+                lastCapturedThumbnail = state.lastCapturedThumbnail,
+                onPageCaptured = { bitmap, quadPoints ->
+                    viewModel.addPage(bitmap, quadPoints)
                 },
-                onPagesImported = { bitmaps ->
-                    viewModel.addPages(bitmaps)
+                onPagesImported = { items ->
+                    viewModel.addPagesWithQuads(items)
                 },
                 onProceedToEdit = {
                     viewModel.switchToEdit()
@@ -100,12 +100,17 @@ fun ScannerScreen(
             ScannerEditView(
                 pages = state.pages,
                 selectedPageIndex = state.selectedPageIndex,
+                previewBitmap = state.previewBitmap,
+                thumbnails = state.thumbnails,
+                isProcessingPreview = state.isProcessingPreview,
+                isDetectingQuad = state.isDetectingQuad,
                 isExporting = state.isExporting,
                 exportMessage = state.exportMessage,
                 onSelectPage = { index -> viewModel.selectPage(index) },
                 onUpdateQuad = { index, quad -> viewModel.updateQuadPoints(index, quad) },
                 onUpdateFilter = { index, filter -> viewModel.updateFilter(index, filter) },
                 onRotatePage = { index -> viewModel.rotatePage(index) },
+                onAutoDetectPage = { viewModel.reDetectCurrentPage() },
                 onDeletePage = { index -> viewModel.deletePage(index) },
                 onAddMorePages = { viewModel.switchToCamera() },
                 onBackToCamera = { viewModel.switchToCamera() },

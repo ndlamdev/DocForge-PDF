@@ -1,21 +1,23 @@
 package website.lamnd.docforgepdf.ui.scanner.camera
 
 import android.Manifest
-import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,12 +39,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FlashAuto
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.TimerOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,13 +58,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,18 +81,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
-import website.lamnd.docforgepdf.core.image.PerspectiveTransformHelper
+import website.lamnd.docforgepdf.core.image.QuadPoints
+import java.util.Locale
 
 @OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun CameraXScannerView(
     capturedPagesCount: Int,
     lastCapturedThumbnail: Bitmap?,
-    onPageCaptured: (Bitmap) -> Unit,
-    onPagesImported: (List<Bitmap>) -> Unit,
+    onPageCaptured: (Bitmap, QuadPoints?) -> Unit,
+    onPagesImported: (List<Pair<Bitmap, QuadPoints?>>) -> Unit,
     onProceedToEdit: () -> Unit,
     onOpenDrawer: () -> Unit,
     onBack: () -> Unit
@@ -97,7 +110,7 @@ fun CameraXScannerView(
     if (!cameraPermissionState.status.isGranted) {
         Scaffold(topBar = {
             TopAppBar(
-                title = { Text("Quét ", fontWeight = FontWeight.Bold) },
+                title = { Text("Quét PDF", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -165,35 +178,81 @@ fun CameraXScannerView(
 private fun CameraContent(
     capturedPagesCount: Int,
     lastCapturedThumbnail: Bitmap?,
-    onPageCaptured: (Bitmap) -> Unit,
-    onPagesImported: (List<Bitmap>) -> Unit,
+    onPageCaptured: (Bitmap, QuadPoints?) -> Unit,
+    onPagesImported: (List<Pair<Bitmap, QuadPoints?>>) -> Unit,
     onProceedToEdit: () -> Unit,
     onOpenDrawer: () -> Unit,
     onBack: () -> Unit,
+    viewModel: CameraViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val uiState by viewModel.uiState.collectAsState()
+    val latestOnPageCaptured by rememberUpdatedState(onPageCaptured)
+    val latestOnPagesImported by rememberUpdatedState(onPagesImported)
 
-    var flashMode by remember { mutableIntStateOf(ImageCapture.FLASH_MODE_OFF) }
-    var isCapturing by remember { mutableStateOf(false) }
+    var showTimerMenu by remember { mutableStateOf(false) }
+    var processCameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
 
-    val imageCapture = remember {
+    val resolutionSelector = remember {
+        ResolutionSelector.Builder()
+            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+            .build()
+    }
+
+    val imageCapture = remember(resolutionSelector) {
         ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+            .setResolutionSelector(resolutionSelector)
             .build()
+    }
+
+    val animatedProgress by animateFloatAsState(
+        targetValue = uiState.holdProgress,
+        animationSpec = tween(durationMillis = 110),
+        label = "autoCaptureProgress"
+    )
+
+    LaunchedEffect(uiState.flashMode) {
+        imageCapture.flashMode = uiState.flashMode
+    }
+
+    LaunchedEffect(uiState.errorMessage) {
+        uiState.errorMessage?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            viewModel.clearError()
+        }
+    }
+
+    LaunchedEffect(uiState.shouldCapture) {
+        if (!uiState.shouldCapture) return@LaunchedEffect
+        viewModel.onCaptureStarted()
+        imageCapture.takePicture(
+            ContextCompat.getMainExecutor(context),
+            object : ImageCapture.OnImageCapturedCallback() {
+                override fun onCaptureSuccess(imageProxy: ImageProxy) {
+                    viewModel.processCapturedImage(imageProxy, latestOnPageCaptured)
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    viewModel.onCaptureError(exception.message)
+                }
+            }
+        )
+    }
+
+    DisposableEffect(Unit) {
+        viewModel.onCameraResumed()
+        onDispose {
+            viewModel.onCameraPaused()
+            processCameraProvider?.unbindAll()
+        }
     }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) {
-            val importedBitmaps = uris.mapNotNull { uri ->
-                loadBitmapFromUri(context, uri)
-            }
-            if (importedBitmaps.isNotEmpty()) {
-                onPagesImported(importedBitmaps)
-            }
-        }
+        viewModel.importFromGallery(uris, latestOnPagesImported)
     }
 
     Scaffold(topBar = {
@@ -208,24 +267,65 @@ private fun CameraContent(
                 }
             },
             actions = {
-                IconButton(
-                    onClick = {
-                        flashMode = when (flashMode) {
-                            ImageCapture.FLASH_MODE_OFF -> ImageCapture.FLASH_MODE_ON
-                            ImageCapture.FLASH_MODE_ON -> ImageCapture.FLASH_MODE_AUTO
-                            else -> ImageCapture.FLASH_MODE_OFF
+                Box {
+                    TextButton(onClick = { showTimerMenu = true }) {
+                        Icon(
+                            imageVector = if (uiState.isAutoCaptureEnabled) {
+                                Icons.Rounded.Timer
+                            } else {
+                                Icons.Rounded.TimerOff
+                            },
+                            contentDescription = "Auto Capture Setting",
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(text = uiState.autoCaptureLabel)
+                    }
+
+                    DropdownMenu(
+                        expanded = showTimerMenu,
+                        onDismissRequest = { showTimerMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Tắt tự động chụp") },
+                            trailingIcon = if (!uiState.isAutoCaptureEnabled) {
+                                { Icon(Icons.Rounded.Check, contentDescription = null) }
+                            } else null,
+                            onClick = {
+                                viewModel.setAutoCaptureEnabled(false)
+                                showTimerMenu = false
+                            }
+                        )
+                        CameraUiState.DELAY_OPTIONS_MS.forEach { delayMs ->
+                            val label = if (delayMs % 1000L == 0L) {
+                                "Tự chụp sau ${delayMs / 1000L} giây"
+                            } else {
+                                String.format(Locale.US, "Tự chụp sau %.1f giây", delayMs / 1000f)
+                            }
+                            val isSelected =
+                                uiState.isAutoCaptureEnabled && uiState.autoCaptureDelayMs == delayMs
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                trailingIcon = if (isSelected) {
+                                    { Icon(Icons.Rounded.Check, contentDescription = null) }
+                                } else null,
+                                onClick = {
+                                    viewModel.setAutoCaptureDelay(delayMs)
+                                    showTimerMenu = false
+                                }
+                            )
                         }
-                        imageCapture.flashMode = flashMode
-                    },
-                ) {
+                    }
+                }
+
+                IconButton(onClick = { viewModel.cycleFlashMode() }) {
                     Icon(
-                        imageVector = when (flashMode) {
+                        imageVector = when (uiState.flashMode) {
                             ImageCapture.FLASH_MODE_ON -> Icons.Rounded.FlashOn
                             ImageCapture.FLASH_MODE_AUTO -> Icons.Rounded.FlashAuto
                             else -> Icons.Rounded.FlashOff
                         },
-                        contentDescription = "Flash Toggle",
-                        tint = Color.White
+                        contentDescription = "Flash Toggle"
                     )
                 }
 
@@ -239,67 +339,96 @@ private fun CameraContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .background(Color.Black)
         ) {
-            AndroidView(
-                factory = { ctx ->
-                    val previewView = PreviewView(ctx)
-                    val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
-
-                    cameraProviderFuture.addListener({
-                        val cameraProvider = cameraProviderFuture.get()
-                        val preview = Preview.Builder().build().also {
-                            it.surfaceProvider = previewView.surfaceProvider
-                        }
-
-                        val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-
-                        try {
-                            cameraProvider.unbindAll()
-                            cameraProvider.bindToLifecycle(
-                                lifecycleOwner,
-                                cameraSelector,
-                                preview,
-                                imageCapture
-                            )
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                        }
-                    }, ContextCompat.getMainExecutor(ctx))
-
-                    previewView
-                },
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(bottom = 124.dp)
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    color = Color.Black.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Text(
-                        text = "Điều chỉnh tài liệu vào trong khung",
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                AndroidView(
+                    factory = { ctx ->
+                        val previewView = PreviewView(ctx).apply {
+                            scaleType = PreviewView.ScaleType.FILL_CENTER
+                        }
+                        val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
+
+                        cameraProviderFuture.addListener({
+                            val cameraProvider = cameraProviderFuture.get()
+                            processCameraProvider = cameraProvider
+                            val preview = Preview.Builder()
+                                .setResolutionSelector(resolutionSelector)
+                                .build()
+                                .also { it.surfaceProvider = previewView.surfaceProvider }
+
+                            val imageAnalysis = ImageAnalysis.Builder()
+                                .setResolutionSelector(resolutionSelector)
+                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                .build()
+                                .also { analysis ->
+                                    analysis.setAnalyzer(
+                                        viewModel.analyzerExecutor,
+                                        viewModel.scanAnalyzer
+                                    )
+                                }
+
+                            try {
+                                cameraProvider.unbindAll()
+                                cameraProvider.bindToLifecycle(
+                                    lifecycleOwner,
+                                    CameraSelector.DEFAULT_BACK_CAMERA,
+                                    preview,
+                                    imageAnalysis,
+                                    imageCapture
+                                )
+                            } catch (e: Exception) {
+                                e.printStackTrace()
+                            }
+                        }, ContextCompat.getMainExecutor(ctx))
+
+                        previewView
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                CameraScanOverlay(
+                    quad = uiState.detectedQuad,
+                    frameWidth = uiState.frameWidth,
+                    frameHeight = uiState.frameHeight,
+                    holdProgress = animatedProgress,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                if (uiState.detectedQuad == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 8.dp)
+                            .padding(horizontal = 24.dp, vertical = 24.dp)
+                            .border(2.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                     )
                 }
             }
 
-            Box(
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = 124.dp, top = 8.dp)
-                    .padding(horizontal = 24.dp, vertical = 24.dp)
-                    .border(2.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-            )
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text(
+                        text = uiState.statusMessage,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
+            }
 
             Row(
                 modifier = Modifier
@@ -311,6 +440,7 @@ private fun CameraContent(
             ) {
                 IconButton(
                     onClick = { galleryLauncher.launch("image/*") },
+                    enabled = !uiState.isCapturing && !uiState.isImporting,
                     modifier = Modifier
                         .size(54.dp)
                         .background(Color.White.copy(alpha = 0.2f), CircleShape)
@@ -323,42 +453,35 @@ private fun CameraContent(
                 }
 
                 Box(
-                    modifier = Modifier
-                        .size(76.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.3f))
-                        .clickable(enabled = !isCapturing) {
-                            isCapturing = true
-                            imageCapture.takePicture(
-                                ContextCompat.getMainExecutor(context),
-                                object : ImageCapture.OnImageCapturedCallback() {
-                                    override fun onCaptureSuccess(imageProxy: ImageProxy) {
-                                        val bitmap = imageProxyToBitmap(imageProxy)
-                                        imageProxy.close()
-                                        isCapturing = false
-                                        bitmap?.let { onPageCaptured(it) }
-                                    }
-
-                                    override fun onError(exception: ImageCaptureException) {
-                                        exception.printStackTrace()
-                                        isCapturing = false
-                                        Toast.makeText(
-                                            context,
-                                            "Capture failed: ${exception.message}",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                            )
-                        },
+                    modifier = Modifier.size(76.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(60.dp)
+                            .fillMaxSize()
                             .clip(CircleShape)
-                            .background(if (isCapturing) Color.Gray else Color.White)
-                    )
+                            .background(Color.White.copy(alpha = 0.3f))
+                            .clickable(enabled = !uiState.isCapturing && !uiState.isImporting) {
+                                viewModel.requestManualCapture()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(60.dp)
+                                .clip(CircleShape)
+                                .background(if (uiState.isCapturing) Color.Gray else Color.White)
+                        )
+                    }
+
+                    if (animatedProgress > 0f) {
+                        CircularProgressIndicator(
+                            progress = { animatedProgress },
+                            modifier = Modifier.fillMaxSize(),
+                            color = Color(0xFF00E676),
+                            strokeWidth = 4.dp
+                        )
+                    }
                 }
 
                 if (capturedPagesCount > 0) {
@@ -404,26 +527,5 @@ private fun CameraContent(
                 }
             }
         }
-    }
-}
-
-private fun imageProxyToBitmap(imageProxy: ImageProxy): Bitmap? {
-    val buffer = imageProxy.planes[0].buffer
-    val bytes = ByteArray(buffer.remaining())
-    buffer.get(bytes)
-    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-    val rotationDegrees = imageProxy.imageInfo.rotationDegrees.toFloat()
-    return PerspectiveTransformHelper.rotateBitmap(bitmap, rotationDegrees)
-}
-
-private fun loadBitmapFromUri(context: Context, uri: Uri): Bitmap? {
-    return try {
-        val source = ImageDecoder.createSource(context.contentResolver, uri)
-        ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
-            decoder.isMutableRequired = true
-        }
-    } catch (e: Exception) {
-        e.printStackTrace()
-        null
     }
 }

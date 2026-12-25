@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FilterBAndW
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -43,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,6 +66,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import website.lamnd.docforgepdf.core.image.EnhancementOptions
 import website.lamnd.docforgepdf.core.image.ImageFilterType
 import website.lamnd.docforgepdf.core.image.QuadPoints
 import website.lamnd.docforgepdf.core.pdf.PdfExportOptions
@@ -88,6 +91,8 @@ fun ScannerEditView(
     onSelectPage: (Int) -> Unit,
     onUpdateQuad: (Int, QuadPoints) -> Unit,
     onUpdateFilter: (Int, ImageFilterType) -> Unit,
+    onUpdateEnhancementOptions: (Int, EnhancementOptions) -> Unit,
+    onApplyFilterToAllPages: (ImageFilterType, EnhancementOptions) -> Unit,
     onRotatePage: (Int) -> Unit,
     onAutoDetectPage: (Int) -> Unit,
     onDeletePage: (Int) -> Unit,
@@ -100,6 +105,7 @@ fun ScannerEditView(
     val currentPage = pages[selectedPageIndex.coerceIn(pages.indices)]
     var isCropMode by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
+    var showAdjustPanel by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -252,12 +258,100 @@ fun ScannerEditView(
                     tonalElevation = 2.dp
                 ) {
                     Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                        Text(
-                            text = "Chế độ lọc",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Chế độ lọc",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (pages.size > 1) {
+                                    TextButton(
+                                        onClick = {
+                                            onApplyFilterToAllPages(
+                                                currentPage.filterType,
+                                                currentPage.enhancementOptions
+                                            )
+                                        }
+                                    ) {
+                                        Text(
+                                            text = "Áp dụng tất cả",
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { showAdjustPanel = !showAdjustPanel },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Tune,
+                                        contentDescription = "Chỉnh sáng và tương phản",
+                                        tint = if (showAdjustPanel || !currentPage.enhancementOptions.isNeutral) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (showAdjustPanel) {
+                            val opts = currentPage.enhancementOptions
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Độ sáng (${(opts.brightness * 100).toInt()})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (!opts.isNeutral) {
+                                        TextButton(
+                                            onClick = {
+                                                onUpdateEnhancementOptions(selectedPageIndex, EnhancementOptions.DEFAULT)
+                                            }
+                                        ) {
+                                            Text("Đặt lại", style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                                Slider(
+                                    value = opts.brightness,
+                                    onValueChange = { value ->
+                                        onUpdateEnhancementOptions(selectedPageIndex, opts.copy(brightness = value))
+                                    },
+                                    valueRange = -1f..1f
+                                )
+                                Text(
+                                    text = "Tương phản (${(opts.contrast * 100).toInt()})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Slider(
+                                    value = opts.contrast,
+                                    onValueChange = { value ->
+                                        onUpdateEnhancementOptions(selectedPageIndex, opts.copy(contrast = value))
+                                    },
+                                    valueRange = -1f..1f
+                                )
+                            }
+                        }
+
                         LazyRow(
                             modifier = Modifier
                                 .fillMaxWidth()

@@ -109,6 +109,12 @@ fun ScannerScreen(
                 onSelectPage = { index -> viewModel.selectPage(index) },
                 onUpdateQuad = { index, quad -> viewModel.updateQuadPoints(index, quad) },
                 onUpdateFilter = { index, filter -> viewModel.updateFilter(index, filter) },
+                onUpdateEnhancementOptions = { index, options ->
+                    viewModel.updateEnhancementOptions(index, options)
+                },
+                onApplyFilterToAllPages = { filter, options ->
+                    viewModel.applyFilterToAllPages(filter, options)
+                },
                 onRotatePage = { index -> viewModel.rotatePage(index) },
                 onAutoDetectPage = { viewModel.reDetectCurrentPage() },
                 onDeletePage = { index -> viewModel.deletePage(index) },

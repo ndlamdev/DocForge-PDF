@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,6 +19,7 @@ import website.lamnd.docforgepdf.core.data.local.db.entity.RecentFileEntity
 import website.lamnd.docforgepdf.core.detector.DetectionResult
 import website.lamnd.docforgepdf.core.detector.DetectorFactory
 import website.lamnd.docforgepdf.core.detector.RectangleDetector
+import website.lamnd.docforgepdf.core.image.EnhancementOptions
 import website.lamnd.docforgepdf.core.image.ImageFilterHelper
 import website.lamnd.docforgepdf.core.image.ImageFilterType
 import website.lamnd.docforgepdf.core.image.PerspectiveTransformHelper
@@ -37,7 +39,8 @@ data class ScannedPage(
     val id: String = UUID.randomUUID().toString(),
     val originalBitmap: Bitmap,
     val quadPoints: QuadPoints = QuadPoints.default(),
-    val filterType: ImageFilterType = ImageFilterType.BW_HIGH_CONTRAST,
+    val filterType: ImageFilterType = ImageFilterType.AUTO_SCAN,
+    val enhancementOptions: EnhancementOptions = EnhancementOptions.DEFAULT,
     val rotationDegrees: Float = 0f
 ) {
     /**
@@ -47,7 +50,7 @@ data class ScannedPage(
     fun getProcessedBitmap(): Bitmap {
         val rotated = PerspectiveTransformHelper.rotateBitmap(originalBitmap, rotationDegrees)
         val cropped = PerspectiveTransformHelper.cropPerspective(rotated, quadPoints)
-        val filtered = ImageFilterHelper.applyFilter(cropped, filterType)
+        val filtered = ImageFilterHelper.applyFilter(cropped, filterType, enhancementOptions)
         if (cropped !== rotated && cropped !== originalBitmap && cropped !== filtered) {
             cropped.recycle()
         }
@@ -171,6 +174,45 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         if (pageIndex !in capturedPages.indices) return
         capturedPages[pageIndex] = capturedPages[pageIndex].copy(filterType = filterType)
         updateEditStateAndRefresh(pageIndex, alsoRefreshThumbnail = true)
+    }
+
+    fun updateEnhancementOptions(pageIndex: Int, options: EnhancementOptions) {
+        if (pageIndex !in capturedPages.indices) return
+        val clamped = options.clamped()
+        capturedPages[pageIndex] = capturedPages[pageIndex].copy(enhancementOptions = clamped)
+        val currentState = _uiState.value
+        if (currentState is ScannerUiState.EditPages) {
+            _uiState.value = currentState.copy(
+                pages = capturedPages.toList(),
+                isProcessingPreview = currentState.selectedPageIndex == pageIndex || currentState.isProcessingPreview
+            )
+            if (currentState.selectedPageIndex == pageIndex) {
+                refreshPreviewAndThumbnail(pageIndex, alsoRefreshThumbnail = true, debounceMs = ADJUST_DEBOUNCE_MS)
+            }
+        }
+    }
+
+    fun applyFilterToAllPages(filterType: ImageFilterType, options: EnhancementOptions) {
+        if (capturedPages.isEmpty()) return
+        val clamped = options.clamped()
+        for (i in capturedPages.indices) {
+            capturedPages[i] = capturedPages[i].copy(
+                filterType = filterType,
+                enhancementOptions = clamped
+            )
+        }
+        thumbnailCache.clear()
+        val currentState = _uiState.value
+        if (currentState is ScannerUiState.EditPages) {
+            val selected = currentState.selectedPageIndex.coerceIn(capturedPages.indices)
+            _uiState.value = currentState.copy(
+                pages = capturedPages.toList(),
+                thumbnails = emptyMap(),
+                isProcessingPreview = true
+            )
+            refreshPreviewAndThumbnail(selected, alsoRefreshThumbnail = true)
+            generateMissingThumbnails(capturedPages.filterIndexed { idx, _ -> idx != selected })
+        }
     }
 
     fun rotatePage(pageIndex: Int) {
@@ -313,12 +355,17 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun refreshPreviewAndThumbnail(pageIndex: Int, alsoRefreshThumbnail: Boolean) {
+    private fun refreshPreviewAndThumbnail(
+        pageIndex: Int,
+        alsoRefreshThumbnail: Boolean,
+        debounceMs: Long = 0L
+    ) {
         if (pageIndex !in capturedPages.indices) return
         val snapshot = capturedPages[pageIndex]
 
         previewJob?.cancel()
         previewJob = viewModelScope.launch {
+            if (debounceMs > 0L) delay(debounceMs)
             val (preview, thumb) = withContext(Dispatchers.Default) {
                 val p = processPageForMaxDim(snapshot, PREVIEW_MAX_DIM)
                 val t = if (alsoRefreshThumbnail || !thumbnailCache.containsKey(snapshot.id)) {
@@ -373,7 +420,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         val scaled = createScaledCopy(page.originalBitmap, maxDim)
         val rotated = PerspectiveTransformHelper.rotateBitmap(scaled, page.rotationDegrees)
         val cropped = PerspectiveTransformHelper.cropPerspective(rotated, page.quadPoints)
-        val filtered = ImageFilterHelper.applyFilter(cropped, page.filterType)
+        val filtered = ImageFilterHelper.applyFilter(cropped, page.filterType, page.enhancementOptions)
         if (cropped !== rotated && cropped !== scaled && cropped !== page.originalBitmap && cropped !== filtered) {
             cropped.recycle()
         }
@@ -510,5 +557,6 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         private const val PREVIEW_MAX_DIM = 1440
         private const val THUMBNAIL_MAX_DIM = 240
         private const val DETECT_MAX_DIM = 1024
+        private const val ADJUST_DEBOUNCE_MS = 80L
     }
 }

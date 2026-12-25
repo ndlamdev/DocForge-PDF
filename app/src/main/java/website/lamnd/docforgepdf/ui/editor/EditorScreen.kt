@@ -381,7 +381,9 @@ fun EditorScreen(
         PageStripSheet(
             totalPages = uiState.totalPages,
             currentPageIndex = uiState.currentPageIndex,
-            thumbnails = uiState.thumbnails,
+            sessionId = uiState.sessionId,
+            getCachedThumbnail = viewModel::getCachedThumbnail,
+            loadThumbnail = viewModel::loadThumbnail,
             annotationsByPage = uiState.annotationsByPage,
             onSelectPage = { idx ->
                 viewModel.goToPage(idx)

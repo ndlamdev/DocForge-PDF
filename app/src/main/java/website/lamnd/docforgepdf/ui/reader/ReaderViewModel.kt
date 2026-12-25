@@ -1,50 +1,64 @@
 package website.lamnd.docforgepdf.ui.reader
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import website.lamnd.docforgepdf.core.data.local.saf.SafUriManager
-import website.lamnd.docforgepdf.core.pdf.PdfReaderEngine
+import website.lamnd.docforgepdf.core.pdf.PdfDocumentSession
+import website.lamnd.docforgepdf.core.pdf.PdfLoadException
+import website.lamnd.docforgepdf.core.pdf.toVietnameseMessage
 
 class ReaderViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow(ReaderUiState())
     val uiState: StateFlow<ReaderUiState> = _uiState.asStateFlow()
 
+    private var session: PdfDocumentSession? = null
+    private var loadJob: Job? = null
+
     fun loadFile(context: Context, uri: Uri) {
-        viewModelScope.launch {
+        val appContext = context.applicationContext
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
-                val safManager = SafUriManager(context)
-                val displayName = safManager.getDisplayName(uri)
-                val tempFile = safManager.copyUriToTempFile(uri, "reader_")
-
-                if (tempFile == null || !tempFile.exists()) {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = "Không thể mở tệp PDF đã chọn!"
-                        )
+                val displayName = withContext(Dispatchers.IO) {
+                    SafUriManager(appContext).getDisplayName(uri)
+                }
+                val openResult = PdfDocumentSession.openFromUri(appContext, uri)
+                val newSession = openResult.getOrElse { err ->
+                    val message = if (err is PdfLoadException) {
+                        err.code.toVietnameseMessage()
+                    } else {
+                        err.message ?: "Không thể mở tệp PDF đã chọn!"
                     }
+                    _uiState.update { it.copy(isLoading = false, errorMessage = message) }
                     return@launch
                 }
 
-                val pdfPages = PdfReaderEngine.loadPdfPages(tempFile)
+                val oldSession = session
+                session = newSession
+                oldSession?.close()
 
                 _uiState.update {
                     it.copy(
                         selectedUri = uri,
                         fileName = displayName,
-                        pages = pdfPages,
+                        sessionId = newSession.sessionId,
+                        defaultPageAspectRatio = newSession.defaultAspectRatio,
                         currentPage = 1,
-                        totalPages = pdfPages.size,
+                        totalPages = newSession.pageCount,
                         scale = 1.0f,
                         isLoading = false,
                         errorMessage = null
@@ -61,6 +75,26 @@ class ReaderViewModel : ViewModel() {
                 }
             }
         }
+    }
+
+    fun getCachedPage(pageIndex: Int, targetWidthPx: Int): Bitmap? =
+        session?.getCachedPage(pageIndex, targetWidthPx, allowLowerResFallback = true)
+
+    suspend fun loadPageBitmap(pageIndex: Int, targetWidthPx: Int): Bitmap? =
+        session?.renderPage(pageIndex, targetWidthPx)
+
+    fun getPageAspectRatio(pageIndex: Int): Float {
+        val s = session ?: return _uiState.value.defaultPageAspectRatio
+        return s.getCachedDimension(pageIndex)?.aspectRatio ?: s.defaultAspectRatio
+    }
+
+    fun prefetchAround(pageIndex0Based: Int, targetWidthPx: Int) {
+        session?.prefetchPages(
+            scope = viewModelScope,
+            centerPage = pageIndex0Based,
+            radius = 2,
+            targetWidthPx = targetWidthPx
+        )
     }
 
     fun updateCurrentPage(pageIndex: Int) {
@@ -105,5 +139,12 @@ class ReaderViewModel : ViewModel() {
 
     fun clearError() {
         _uiState.update { it.copy(errorMessage = null) }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        loadJob?.cancel()
+        session?.close()
+        session = null
     }
 }

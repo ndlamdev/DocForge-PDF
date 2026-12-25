@@ -47,8 +47,10 @@ class MergeViewModel : ViewModel() {
     val exportState: StateFlow<MergeExportState> = _exportState.asStateFlow()
 
     private var currentViewMode = ViewMode.LIST
+    private val ownedTempFiles = mutableSetOf<File>()
 
     fun addFiles(context: Context, uris: List<Uri>) {
+        val appContext = context.applicationContext
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 if (uris.isEmpty()) return@withContext
@@ -60,14 +62,16 @@ class MergeViewModel : ViewModel() {
 
                 _uiState.update { MergeUiState.LoadingFiles }
 
-                val safManager = SafUriManager(context)
+                val safManager = SafUriManager(appContext)
                 val newItems = mutableListOf<MergeFileInfo>()
                 uris.forEach { uri ->
-                    val tempFile = safManager.copyUriToTempFile(uri, "merge_")
-                    if (tempFile != null) {
-                        val info = PdfSplitMergeEngine.getMergeFileInfo(tempFile)
-                        val displayName = safManager.getDisplayName(uri)
-                        newItems.add(info.copy(displayName = displayName))
+                    val resolved = safManager.resolveReadableFile(uri, "merge_").getOrNull()
+                    if (resolved != null) {
+                        if (resolved.isOwnedTempFile) {
+                            synchronized(ownedTempFiles) { ownedTempFiles.add(resolved.file) }
+                        }
+                        val info = PdfSplitMergeEngine.getMergeFileInfo(resolved.file)
+                        newItems.add(info.copy(displayName = resolved.displayName))
                     }
                 }
 
@@ -85,7 +89,8 @@ class MergeViewModel : ViewModel() {
         if (_uiState.value !is MergeUiState.FilesLoaded) return
         val files = (_uiState.value as MergeUiState.FilesLoaded).files.toMutableList()
         if (index in files.indices) {
-            files.removeAt(index)
+            val removed = files.removeAt(index)
+            deleteIfOwned(removed.file)
             if (files.isEmpty()) {
                 _uiState.update { MergeUiState.Idle }
             } else {
@@ -114,8 +119,36 @@ class MergeViewModel : ViewModel() {
     }
 
     fun clear() {
+        deleteAllOwnedTempFiles()
         _uiState.update { MergeUiState.Idle }
         clearExportState()
+    }
+
+    private fun deleteIfOwned(file: File) {
+        val shouldDelete = synchronized(ownedTempFiles) { ownedTempFiles.remove(file) }
+        if (shouldDelete) {
+            try {
+                if (file.exists()) file.delete()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun deleteAllOwnedTempFiles() {
+        val toDelete = synchronized(ownedTempFiles) {
+            ownedTempFiles.toList().also { ownedTempFiles.clear() }
+        }
+        toDelete.forEach { file ->
+            try {
+                if (file.exists()) file.delete()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        deleteAllOwnedTempFiles()
     }
 
     fun toggleViewMode() {

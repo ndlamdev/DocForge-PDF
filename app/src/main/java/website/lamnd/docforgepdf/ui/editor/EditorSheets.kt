@@ -85,6 +85,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.lazy.grid.items
+import website.lamnd.docforgepdf.ui.common.component.LazyPdfPageImage
 import website.lamnd.docforgepdf.core.pdf.editor.ExportConfig
 import website.lamnd.docforgepdf.core.pdf.editor.ExportMode
 import website.lamnd.docforgepdf.core.pdf.editor.NormalizedPoint
@@ -574,7 +576,9 @@ fun StampPickerSheet(
 fun PageStripSheet(
     totalPages: Int,
     currentPageIndex: Int,
-    thumbnails: Map<Int, android.graphics.Bitmap>,
+    sessionId: Long,
+    getCachedThumbnail: (Int, Int) -> android.graphics.Bitmap?,
+    loadThumbnail: suspend (Int, Int) -> android.graphics.Bitmap?,
     annotationsByPage: Map<Int, List<PdfAnnotation>>,
     onSelectPage: (Int) -> Unit,
     onDismiss: () -> Unit
@@ -600,10 +604,9 @@ fun PageStripSheet(
                 contentPadding = PaddingValues(bottom = 12.dp),
                 modifier = Modifier.height(320.dp)
             ) {
-                items((0 until totalPages).toList()) { idx ->
+                items(count = totalPages, key = { it }) { idx ->
                     val isCurrent = idx == currentPageIndex
                     val hasEdits = annotationsByPage[idx]?.isNotEmpty() == true
-                    val thumb = thumbnails[idx]
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -624,16 +627,16 @@ fun PageStripSheet(
                                 .background(Color.White),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (thumb != null && !thumb.isRecycled) {
-                                Image(
-                                    bitmap = thumb.asImageBitmap(),
-                                    contentDescription = "Trang ${idx + 1}",
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            }
+                            LazyPdfPageImage(
+                                sessionId = sessionId,
+                                pageIndex = idx,
+                                targetWidthPx = 200,
+                                contentDescription = "Trang ${idx + 1}",
+                                getCachedBitmap = getCachedThumbnail,
+                                loadBitmap = loadThumbnail,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
                             if (hasEdits) {
                                 Box(
                                     modifier = Modifier

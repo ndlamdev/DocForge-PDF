@@ -4,7 +4,6 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,15 +38,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +55,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import website.lamnd.docforgepdf.core.share.ProjectShareEngine
 import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
 import website.lamnd.docforgepdf.ui.common.component.AppEmptyState
+import website.lamnd.docforgepdf.ui.common.component.LazyPdfPageImage
 import website.lamnd.docforgepdf.ui.common.dialog.AppErrorDialog
 import website.lamnd.docforgepdf.ui.common.dialog.AppExportSuccessDialog
 import website.lamnd.docforgepdf.ui.common.dialog.AppExportingProgressDialog
@@ -221,7 +220,10 @@ fun OrganizerScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        itemsIndexed(state.pages) { index, page ->
+                        itemsIndexed(
+                            items = state.pages,
+                            key = { _, page -> page.id }
+                        ) { index, page ->
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -233,16 +235,17 @@ fun OrganizerScreen(
                                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                             ) {
                                 Box(modifier = Modifier.fillMaxSize()) {
-                                    if (page.thumbnailBitmap != null) {
-                                        Image(
-                                            bitmap = page.thumbnailBitmap.asImageBitmap(),
-                                            contentDescription = "Trang ${index + 1}",
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .rotate(page.rotationDegrees)
-                                        )
-                                    }
+                                    LazyPdfPageImage(
+                                        sessionId = state.sessionId,
+                                        pageIndex = page.originalPageIndex,
+                                        targetWidthPx = 300,
+                                        contentDescription = "Trang ${index + 1}",
+                                        getCachedBitmap = organizerViewModel::getCachedThumbnail,
+                                        loadBitmap = organizerViewModel::loadThumbnail,
+                                        contentScale = ContentScale.Fit,
+                                        rotationDegrees = page.rotationDegrees,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
                                     Row(
                                         modifier = Modifier
                                             .align(Alignment.BottomCenter)
@@ -293,7 +296,9 @@ fun OrganizerScreen(
             }
 
             is OrganizerUiState.Error -> {
-                Toast.makeText(context, state.message, Toast.LENGTH_LONG).show()
+                LaunchedEffect(state) {
+                    Toast.makeText(context, state.message, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }

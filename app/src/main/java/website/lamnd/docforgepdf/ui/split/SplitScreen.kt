@@ -5,7 +5,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -23,7 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,7 +60,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
 import website.lamnd.docforgepdf.ui.common.component.AppEmptyState
+import website.lamnd.docforgepdf.ui.common.component.LazyPdfPageImage
 import website.lamnd.docforgepdf.ui.common.dialog.AppExportingProgressDialog
 import website.lamnd.docforgepdf.ui.help.InputNameFileDialog
 import website.lamnd.docforgepdf.ui.merge.formatFileSize
@@ -251,7 +250,7 @@ fun SplitScreen(
                     }
                 },
                 actions = {
-                    (uiState as? SplitUiState.LoadingFile)?.let {
+                    (uiState as? SplitUiState.FileLoaded)?.let {
                         IconButton(onClick = { filePicker.launch("application/pdf") }) {
                             Icon(
                                 imageVector = Icons.Rounded.FolderOpen,
@@ -324,7 +323,7 @@ fun SplitScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${state.thumbnails.size} trang • ${state.cutAfterPages.size + 1} phần đầu ra",
+                                        text = "${state.totalPages} trang • ${state.cutAfterPages.size + 1} phần đầu ra",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -376,7 +375,7 @@ fun SplitScreen(
                                     },
                                     label = { Text("Mỗi 2 trang") }
                                 )
-                                if (state.thumbnails.size >= 2) {
+                                if (state.totalPages >= 2) {
                                     FilterChip(
                                         selected = state.cutMode == CutMode.CUT_HALF,
                                         onClick = {
@@ -391,8 +390,8 @@ fun SplitScreen(
                     }
 
                     // Grid View of PDF Pages with Cut Points
-                    val pagePartMapping = remember(state.cutAfterPages, state.thumbnails.size) {
-                        calculatePartMapping(state.thumbnails.size, state.cutAfterPages)
+                    val pagePartMapping = remember(state.cutAfterPages, state.totalPages) {
+                        calculatePartMapping(state.totalPages, state.cutAfterPages)
                     }
 
                     LazyVerticalGrid(
@@ -404,7 +403,7 @@ fun SplitScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        itemsIndexed(state.thumbnails) { pageIndex, bitmap ->
+                        items(count = state.totalPages, key = { it }) { pageIndex ->
                             val partIndex = pagePartMapping[pageIndex] ?: 0
                             val color = partColors[partIndex % partColors.size]
                             val isCutAfter = state.cutAfterPages.contains(pageIndex)
@@ -458,22 +457,22 @@ fun SplitScreen(
                                                 .background(Color.White),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            if (bitmap != null) {
-                                                Image(
-                                                    bitmap = bitmap.asImageBitmap(),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.fillMaxSize(),
-                                                    contentScale = ContentScale.Fit
-                                                )
-                                            } else {
-                                                Text("Trang ${pageIndex + 1}")
-                                            }
+                                            LazyPdfPageImage(
+                                                sessionId = state.sessionId,
+                                                pageIndex = pageIndex,
+                                                targetWidthPx = 300,
+                                                contentDescription = "Trang ${pageIndex + 1}",
+                                                getCachedBitmap = splitViewModel::getCachedThumbnail,
+                                                loadBitmap = splitViewModel::loadThumbnail,
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
                                         }
                                     }
                                 }
 
                                 // Cut-Point Divider Button between this page and the next page
-                                if (pageIndex < state.thumbnails.size - 1) {
+                                if (pageIndex < state.totalPages - 1) {
                                     Spacer(modifier = Modifier.height(10.dp))
                                     Surface(
                                         shape = RoundedCornerShape(20.dp),
@@ -523,7 +522,9 @@ fun SplitScreen(
                 }
 
                 is SplitUiState.Error -> {
-                    Toast.makeText(context, state.message, Toast.LENGTH_LONG).show()
+                    LaunchedEffect(state) {
+                        Toast.makeText(context, state.message, Toast.LENGTH_LONG).show()
+                    }
                 }
             }
 

@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import website.lamnd.docforgepdf.core.data.local.saf.SafUriManager
+import website.lamnd.docforgepdf.core.pdf.PdfDocumentSession
+import website.lamnd.docforgepdf.core.pdf.PdfErrorCode
+import website.lamnd.docforgepdf.core.pdf.PdfLoadException
 import website.lamnd.docforgepdf.core.pdf.editor.AnnotationGeometry
 import website.lamnd.docforgepdf.core.pdf.editor.EditorHistoryManager
 import website.lamnd.docforgepdf.core.pdf.editor.EditorTool
@@ -27,12 +30,12 @@ import website.lamnd.docforgepdf.core.pdf.editor.NormalizedRect
 import website.lamnd.docforgepdf.core.pdf.editor.PageMetadata
 import website.lamnd.docforgepdf.core.pdf.editor.PdfAnnotation
 import website.lamnd.docforgepdf.core.pdf.editor.PdfAnnotationExporter
-import website.lamnd.docforgepdf.core.pdf.editor.PdfPageRenderer
 import website.lamnd.docforgepdf.core.pdf.editor.SavedSignature
 import website.lamnd.docforgepdf.core.pdf.editor.ShapeType
 import website.lamnd.docforgepdf.core.pdf.editor.SignatureStore
 import website.lamnd.docforgepdf.core.pdf.editor.StrokeStyle
 import website.lamnd.docforgepdf.core.pdf.editor.TextAlignMode
+import website.lamnd.docforgepdf.core.pdf.toVietnameseMessage
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -45,9 +48,9 @@ data class EditorUiState(
     val originalFileName: String = "",
     val totalPages: Int = 0,
     val currentPageIndex: Int = 0,
-    val pageMetadata: List<PageMetadata> = emptyList(),
+    val sessionId: Long = 0L,
+    val pageMetadata: Map<Int, PageMetadata> = emptyMap(),
     val currentPageBitmap: Bitmap? = null,
-    val thumbnails: Map<Int, Bitmap> = emptyMap(),
     val isLoadingDocument: Boolean = false,
     val isLoadingPage: Boolean = false,
     val hasUnsavedChanges: Boolean = false,
@@ -81,7 +84,7 @@ data class EditorUiState(
         get() = annotationsByPage[currentPageIndex] ?: emptyList()
 
     val currentPageMetadata: PageMetadata?
-        get() = pageMetadata.getOrNull(currentPageIndex)
+        get() = pageMetadata[currentPageIndex]
 
     val currentPageAspectRatio: Float
         get() = currentPageMetadata?.aspectRatio
@@ -118,9 +121,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     val exportState: StateFlow<EditorExportState> = _exportState.asStateFlow()
 
     private val history = EditorHistoryManager(maxHistoryPerPage = 60)
-    private var pageRenderer: PdfPageRenderer? = null
+    private var pdfSession: PdfDocumentSession? = null
     private val tempFiles = mutableListOf<File>()
-    private var thumbJob: Job? = null
+    private var loadJob: Job? = null
     private var zoomRenderJob: Job? = null
     private var pendingTransformSnapshot: List<PdfAnnotation>? = null
 
@@ -132,66 +135,68 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun loadPdf(uri: Uri) {
-        viewModelScope.launch {
-            thumbJob?.cancel()
-            zoomRenderJob?.cancel()
+        loadJob?.cancel()
+        zoomRenderJob?.cancel()
+        loadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingDocument = true, errorMessage = null) }
 
             try {
                 val app = getApplication<Application>()
-                val safManager = SafUriManager(app)
-                val displayName = withContext(Dispatchers.IO) { safManager.getDisplayName(uri) }
-                val tempFile = withContext(Dispatchers.IO) {
-                    safManager.copyUriToTempFile(uri, "editor_", ".pdf")
-                }
+                val resolved = SafUriManager(app)
+                    .resolveReadableFile(uri, "editor_", ".pdf")
+                    .getOrElse { err ->
+                        _uiState.update {
+                            it.copy(
+                                isLoadingDocument = false,
+                                errorMessage = err.message ?: "Không thể mở tệp PDF đã chọn."
+                            )
+                        }
+                        return@launch
+                    }
 
-                if (tempFile == null || !tempFile.exists()) {
+                val newSession = PdfDocumentSession.openFromFile(
+                    file = resolved.file,
+                    deleteFileOnClose = resolved.isOwnedTempFile
+                ).getOrElse { err ->
+                    val message = when {
+                        err is PdfLoadException && err.code == PdfErrorCode.PASSWORD_PROTECTED ->
+                            "Tệp PDF được bảo vệ bằng mật khẩu, không thể chỉnh sửa."
+                        err is PdfLoadException -> err.code.toVietnameseMessage()
+                        else -> err.message ?: "Không thể đọc tệp PDF."
+                    }
                     _uiState.update {
                         it.copy(
                             isLoadingDocument = false,
-                            errorMessage = "Không thể mở tệp PDF đã chọn."
+                            errorMessage = message
                         )
                     }
                     return@launch
                 }
 
-                val oldRenderer = pageRenderer
-                val newRenderer = PdfPageRenderer(tempFile)
-                val metaResult = newRenderer.open()
-                if (metaResult.isFailure) {
-                    newRenderer.close()
-                    tempFile.delete()
-                    val msg = metaResult.exceptionOrNull()?.message ?: "Không thể đọc tệp PDF."
-                    _uiState.update {
-                        it.copy(
-                            isLoadingDocument = false,
-                            errorMessage = if (msg.contains("password", ignoreCase = true)) {
-                                "Tệp PDF được bảo vệ bằng mật khẩu, không thể chỉnh sửa."
-                            } else {
-                                msg
-                            }
-                        )
-                    }
-                    return@launch
-                }
-
-                oldRenderer?.close()
-                tempFiles.add(tempFile)
-                pageRenderer = newRenderer
+                val oldSession = pdfSession
+                pdfSession = newSession
+                oldSession?.close()
                 history.clearAll()
 
-                val metadata = metaResult.getOrThrow()
-                val firstBitmap = newRenderer.renderPage(0, targetWidthPx = 1800)
+                val page0Meta = newSession.getPageDimension(0)?.let { dim ->
+                    PageMetadata(
+                        pageIndex = 0,
+                        visualWidthPt = dim.widthPt.toFloat(),
+                        visualHeightPt = dim.heightPt.toFloat(),
+                        rotation = 0
+                    )
+                }
+                val firstBitmap = newSession.renderPage(0, targetWidthPx = 1800)
 
                 _uiState.update {
                     it.copy(
-                        sourceFile = tempFile,
-                        originalFileName = displayName,
-                        totalPages = newRenderer.pageCount,
+                        sourceFile = resolved.file,
+                        originalFileName = resolved.displayName,
+                        totalPages = newSession.pageCount,
                         currentPageIndex = 0,
-                        pageMetadata = metadata,
+                        sessionId = newSession.sessionId,
+                        pageMetadata = if (page0Meta != null) mapOf(0 to page0Meta) else emptyMap(),
                         currentPageBitmap = firstBitmap,
-                        thumbnails = emptyMap(),
                         isLoadingDocument = false,
                         isLoadingPage = false,
                         hasUnsavedChanges = false,
@@ -203,8 +208,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
 
-                preloadNeighbors(0)
-                loadThumbnailsAsync(newRenderer)
+                newSession.prefetchPages(viewModelScope, centerPage = 0, radius = 1, targetWidthPx = 1800)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -218,30 +222,15 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun loadThumbnailsAsync(renderer: PdfPageRenderer) {
-        thumbJob?.cancel()
-        thumbJob = viewModelScope.launch {
-            for (i in 0 until renderer.pageCount) {
-                if (pageRenderer !== renderer) break
-                val thumb = renderer.renderThumbnail(i, targetWidthPx = 180) ?: continue
-                _uiState.update { state ->
-                    state.copy(thumbnails = state.thumbnails + (i to thumb))
-                }
-            }
-        }
-    }
+    fun getCachedThumbnail(pageIndex: Int, targetWidthPx: Int): Bitmap? =
+        pdfSession?.getCachedPage(pageIndex, targetWidthPx)
 
-    private fun preloadNeighbors(pageIndex: Int) {
-        val renderer = pageRenderer ?: return
-        viewModelScope.launch {
-            if (pageIndex + 1 < renderer.pageCount) renderer.renderPage(pageIndex + 1, 1800)
-            if (pageIndex - 1 >= 0) renderer.renderPage(pageIndex - 1, 1800)
-        }
-    }
+    suspend fun loadThumbnail(pageIndex: Int, targetWidthPx: Int): Bitmap? =
+        pdfSession?.renderThumbnail(pageIndex, targetWidthPx)
 
     fun goToPage(index: Int) {
         val state = _uiState.value
-        val renderer = pageRenderer ?: return
+        val session = pdfSession ?: return
         if (index !in 0 until state.totalPages || index == state.currentPageIndex) return
 
         viewModelScope.launch {
@@ -255,15 +244,28 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                     canRedo = history.canRedo(index)
                 )
             }
-            val bmp = renderer.renderPage(index, targetWidthPx = 1800)
+            val meta = _uiState.value.pageMetadata[index] ?: session.getPageDimension(index)?.let { dim ->
+                PageMetadata(
+                    pageIndex = index,
+                    visualWidthPt = dim.widthPt.toFloat(),
+                    visualHeightPt = dim.heightPt.toFloat(),
+                    rotation = 0
+                )
+            }
+            val bmp = session.renderPage(index, targetWidthPx = 1800)
             _uiState.update { s ->
+                val updatedMeta = if (meta != null) s.pageMetadata + (index to meta) else s.pageMetadata
                 if (s.currentPageIndex == index) {
-                    s.copy(currentPageBitmap = bmp, isLoadingPage = false)
+                    s.copy(
+                        currentPageBitmap = bmp,
+                        pageMetadata = updatedMeta,
+                        isLoadingPage = false
+                    )
                 } else {
-                    s
+                    s.copy(pageMetadata = updatedMeta)
                 }
             }
-            preloadNeighbors(index)
+            session.prefetchPages(viewModelScope, centerPage = index, radius = 1, targetWidthPx = 1800)
         }
     }
 
@@ -272,14 +274,14 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun previousPage() = goToPage(_uiState.value.currentPageIndex - 1)
 
     fun requestZoomRender(zoom: Float) {
-        val renderer = pageRenderer ?: return
+        val session = pdfSession ?: return
         val pageIndex = _uiState.value.currentPageIndex
         if (zoom <= 2.1f) return
         val targetWidth = min(2800, (1800f * (zoom / 1.8f)).roundToInt())
         zoomRenderJob?.cancel()
         zoomRenderJob = viewModelScope.launch {
             delay(220)
-            val bmp = renderer.renderPage(pageIndex, targetWidthPx = targetWidth) ?: return@launch
+            val bmp = session.renderPage(pageIndex, targetWidthPx = targetWidth) ?: return@launch
             _uiState.update { s ->
                 if (s.currentPageIndex == pageIndex) s.copy(currentPageBitmap = bmp) else s
             }
@@ -760,10 +762,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         super.onCleared()
-        thumbJob?.cancel()
+        loadJob?.cancel()
         zoomRenderJob?.cancel()
-        pageRenderer?.close()
-        pageRenderer = null
+        pdfSession?.close()
+        pdfSession = null
         tempFiles.forEach { file ->
             try {
                 if (file.exists()) file.delete()

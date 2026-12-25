@@ -12,7 +12,6 @@ import java.io.File
 import java.util.UUID
 import androidx.core.graphics.createBitmap
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
-import kotlinx.coroutines.CancellationException
 import website.lamnd.docforgepdf.utils.helper.FileHelper
 
 data class MergeFileInfo(
@@ -56,7 +55,7 @@ object PdfSplitMergeEngine {
                 e.printStackTrace()
                 thumbnail?.recycle()
                 // Fallback using PDFBox if PdfRenderer fails
-                PDDocument.load(file).use { doc -> pages = doc.numberOfPages }
+                PDDocument.load(file, MemoryUsageSetting.setupTempFileOnly()).use { doc -> pages = doc.numberOfPages }
             }
 
             MergeFileInfo(
@@ -67,44 +66,6 @@ object PdfSplitMergeEngine {
                 lastModified = file.lastModified(),
                 thumbnailBitmap = thumbnail
             )
-        }
-
-    suspend fun loadPageThumbnails(file: File): List<Bitmap?> =
-        withContext(Dispatchers.IO) {
-            val bitmaps = mutableListOf<Bitmap?>()
-            try {
-                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                    PdfRenderer(pfd).use { renderer ->
-                        for (i in 0 until renderer.pageCount) {
-                            try {
-                                renderer.openPage(i).use { page ->
-                                    val width = (page.width / 2.5).toInt().coerceAtLeast(120)
-                                    val height = (page.height / 2.5).toInt().coerceAtLeast(160)
-                                    val bitmap = createBitmap(width, height)
-                                    page.render(
-                                        bitmap,
-                                        null,
-                                        null,
-                                        PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY
-                                    )
-                                    bitmaps.add(bitmap)
-                                }
-                            } catch (e: Exception) {
-                                e.printStackTrace()
-                                bitmaps.add(null)
-                            }
-                        }
-                    }
-                }
-
-            } catch (e: CancellationException) {
-                bitmaps.forEach { it?.recycle() }
-                throw e
-            } catch (e: Exception) {
-                bitmaps.forEach { it?.recycle() }
-                throw e
-            }
-            bitmaps
         }
 
     suspend fun mergePdfs(sourceFiles: List<File>, outputFile: File): Boolean =
@@ -140,7 +101,7 @@ object PdfSplitMergeEngine {
         targetFolder.mkdirs()
 
         try {
-            PDDocument.load(sourceFile).use { srcDoc ->
+            PDDocument.load(sourceFile, MemoryUsageSetting.setupTempFileOnly()).use { srcDoc ->
                 val totalPages = srcDoc.numberOfPages
 
                 if (totalPages > 0) {

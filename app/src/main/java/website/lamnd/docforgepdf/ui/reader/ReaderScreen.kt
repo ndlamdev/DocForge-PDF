@@ -1,5 +1,6 @@
 package website.lamnd.docforgepdf.ui.reader
 
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -8,7 +9,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -69,6 +68,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,21 +79,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import website.lamnd.docforgepdf.core.ui.theme.DocForgePDFTheme
 import website.lamnd.docforgepdf.ui.common.component.AppEmptyState
+import website.lamnd.docforgepdf.ui.common.component.LazyPdfPageImage
 import website.lamnd.docforgepdf.ui.common.dialog.AppErrorDialog
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -171,7 +175,7 @@ fun ReaderScreen(
                     }
                 },
                 actions = {
-                    if (uiState.pages.isNotEmpty()) {
+                    if (uiState.totalPages > 0) {
                         val currentUri = uiState.selectedUri
                         if (onEditPdf != null && currentUri != null) {
                             IconButton(onClick = { onEditPdf(currentUri) }) {
@@ -214,7 +218,7 @@ fun ReaderScreen(
                     }
                 }
 
-                uiState.pages.isEmpty() -> {
+                uiState.totalPages == 0 -> {
                     AppEmptyState(
                         title = "Chưa chọn tài liệu PDF",
                         description = "Vui lòng chọn tệp PDF để bắt đầu xem và đọc tài liệu.",
@@ -225,8 +229,34 @@ fun ReaderScreen(
                 }
 
                 else -> {
+                    val configuration = LocalConfiguration.current
+                    val density = LocalDensity.current
+                    val baseWidthPx = remember(configuration.screenWidthDp, density.density) {
+                        (configuration.screenWidthDp * density.density).toInt().coerceIn(720, 1440)
+                    }
+                    var renderWidthPx by remember(baseWidthPx) { mutableIntStateOf(baseWidthPx) }
+
+                    LaunchedEffect(uiState.scale, baseWidthPx) {
+                        if (uiState.scale <= 1.5f) {
+                            renderWidthPx = baseWidthPx
+                        } else {
+                            delay(200)
+                            renderWidthPx = (baseWidthPx * uiState.scale).toInt().coerceIn(baseWidthPx, 2400)
+                        }
+                    }
+
+                    LaunchedEffect(uiState.sessionId, uiState.currentPage, baseWidthPx) {
+                        if (uiState.totalPages > 0) {
+                            readerViewModel.prefetchAround(uiState.currentPage - 1, baseWidthPx)
+                        }
+                    }
+
                     ReaderContentView(
                         uiState = uiState,
+                        renderWidthPx = renderWidthPx,
+                        getCachedPage = readerViewModel::getCachedPage,
+                        loadPageBitmap = readerViewModel::loadPageBitmap,
+                        getPageAspectRatio = readerViewModel::getPageAspectRatio,
                         onPageChange = { readerViewModel.updateCurrentPage(it) },
                         onScaleChange = { readerViewModel.updateScale(it) },
                         onResetScale = { readerViewModel.resetZoom() },
@@ -246,6 +276,10 @@ fun ReaderScreen(
 @Composable
 private fun ReaderContentView(
     uiState: ReaderUiState,
+    renderWidthPx: Int,
+    getCachedPage: (Int, Int) -> Bitmap?,
+    loadPageBitmap: suspend (Int, Int) -> Bitmap?,
+    getPageAspectRatio: (Int) -> Float,
     onPageChange: (Int) -> Unit,
     onScaleChange: (Float) -> Unit,
     onResetScale: () -> Unit,
@@ -318,17 +352,29 @@ private fun ReaderContentView(
                 PageTransitionMode.VERTICAL_SCROLL -> {
                     VerticalScrollReaderView(
                         uiState = uiState,
+                        renderWidthPx = renderWidthPx,
+                        getCachedPage = getCachedPage,
+                        loadPageBitmap = loadPageBitmap,
+                        getPageAspectRatio = getPageAspectRatio,
                         onPageChange = onPageChange
                     )
                 }
 
                 PageTransitionMode.BUTTON_NAV -> {
-                    ButtonNavReaderView(uiState = uiState)
+                    ButtonNavReaderView(
+                        uiState = uiState,
+                        renderWidthPx = renderWidthPx,
+                        getCachedPage = getCachedPage,
+                        loadPageBitmap = loadPageBitmap
+                    )
                 }
 
                 PageTransitionMode.HORIZONTAL_PAGER -> {
                     HorizontalPagerReaderView(
                         uiState = uiState,
+                        renderWidthPx = renderWidthPx,
+                        getCachedPage = getCachedPage,
+                        loadPageBitmap = loadPageBitmap,
                         onPageChange = onPageChange
                     )
                 }
@@ -615,15 +661,25 @@ private fun ReaderContentView(
 @Composable
 private fun VerticalScrollReaderView(
     uiState: ReaderUiState,
+    renderWidthPx: Int,
+    getCachedPage: (Int, Int) -> Bitmap?,
+    loadPageBitmap: suspend (Int, Int) -> Bitmap?,
+    getPageAspectRatio: (Int) -> Float,
     onPageChange: (Int) -> Unit
 ) {
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = uiState.currentPage - 1)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (uiState.currentPage - 1).coerceAtLeast(0))
     val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(uiState.currentPage) {
-        if (listState.firstVisibleItemIndex + 1 != uiState.currentPage) {
+        val targetIndex = (uiState.currentPage - 1).coerceIn(0, (uiState.totalPages - 1).coerceAtLeast(0))
+        val firstVisible = listState.firstVisibleItemIndex
+        if (firstVisible != targetIndex) {
             coroutineScope.launch {
-                listState.animateScrollToItem((uiState.currentPage - 1).coerceAtLeast(0))
+                if (abs(targetIndex - firstVisible) > 5) {
+                    listState.scrollToItem(targetIndex)
+                } else {
+                    listState.animateScrollToItem(targetIndex)
+                }
             }
         }
     }
@@ -640,10 +696,10 @@ private fun VerticalScrollReaderView(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        itemsIndexed(
-            items = uiState.pages,
-            key = { index, item -> "${item.pageIndex}_$index" }
-        ) { index, pageData ->
+        items(
+            count = uiState.totalPages,
+            key = { index -> "${uiState.sessionId}_$index" }
+        ) { index ->
             Card(
                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
                 shape = RoundedCornerShape(8.dp),
@@ -657,9 +713,14 @@ private fun VerticalScrollReaderView(
                     )
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Image(
-                        bitmap = pageData.bitmap.asImageBitmap(),
+                    LazyPdfPageImage(
+                        sessionId = uiState.sessionId,
+                        pageIndex = index,
+                        targetWidthPx = renderWidthPx,
+                        aspectRatio = getPageAspectRatio(index),
                         contentDescription = "Trang ${index + 1}",
+                        getCachedBitmap = getCachedPage,
+                        loadBitmap = loadPageBitmap,
                         contentScale = ContentScale.FillWidth,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -684,13 +745,15 @@ private fun VerticalScrollReaderView(
 
 @Composable
 private fun ButtonNavReaderView(
-    uiState: ReaderUiState
+    uiState: ReaderUiState,
+    renderWidthPx: Int,
+    getCachedPage: (Int, Int) -> Bitmap?,
+    loadPageBitmap: suspend (Int, Int) -> Bitmap?
 ) {
-    val currentPageIndex = (uiState.currentPage - 1).coerceIn(0, uiState.pages.size - 1)
-    val currentPageData = uiState.pages.getOrNull(currentPageIndex)
+    val currentPageIndex = (uiState.currentPage - 1).coerceIn(0, (uiState.totalPages - 1).coerceAtLeast(0))
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (currentPageData != null) {
+        if (uiState.totalPages > 0) {
             Card(
                 elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
                 shape = RoundedCornerShape(8.dp),
@@ -699,9 +762,13 @@ private fun ButtonNavReaderView(
                     .padding(16.dp)
                     .align(Alignment.Center)
             ) {
-                Image(
-                    bitmap = currentPageData.bitmap.asImageBitmap(),
+                LazyPdfPageImage(
+                    sessionId = uiState.sessionId,
+                    pageIndex = currentPageIndex,
+                    targetWidthPx = renderWidthPx,
                     contentDescription = "Trang ${uiState.currentPage}",
+                    getCachedBitmap = getCachedPage,
+                    loadBitmap = loadPageBitmap,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -713,6 +780,9 @@ private fun ButtonNavReaderView(
 @Composable
 private fun HorizontalPagerReaderView(
     uiState: ReaderUiState,
+    renderWidthPx: Int,
+    getCachedPage: (Int, Int) -> Bitmap?,
+    loadPageBitmap: suspend (Int, Int) -> Bitmap?,
     onPageChange: (Int) -> Unit
 ) {
     val pagerState = rememberPagerState(
@@ -724,7 +794,7 @@ private fun HorizontalPagerReaderView(
     LaunchedEffect(uiState.currentPage) {
         if (pagerState.currentPage + 1 != uiState.currentPage) {
             coroutineScope.launch {
-                pagerState.animateScrollToPage((uiState.currentPage - 1).coerceIn(0, uiState.totalPages - 1))
+                pagerState.animateScrollToPage((uiState.currentPage - 1).coerceIn(0, (uiState.totalPages - 1).coerceAtLeast(0)))
             }
         }
     }
@@ -741,21 +811,22 @@ private fun HorizontalPagerReaderView(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 24.dp),
         pageSpacing = 16.dp
     ) { pageIndex ->
-        val pageData = uiState.pages.getOrNull(pageIndex)
-        if (pageData != null) {
-            Card(
-                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-                shape = RoundedCornerShape(8.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+        Card(
+            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+            shape = RoundedCornerShape(8.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            LazyPdfPageImage(
+                sessionId = uiState.sessionId,
+                pageIndex = pageIndex,
+                targetWidthPx = renderWidthPx,
+                contentDescription = "Trang ${pageIndex + 1}",
+                getCachedBitmap = getCachedPage,
+                loadBitmap = loadPageBitmap,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
-            ) {
-                Image(
-                    bitmap = pageData.bitmap.asImageBitmap(),
-                    contentDescription = "Trang ${pageIndex + 1}",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            )
         }
     }
 }
@@ -772,6 +843,10 @@ private fun ReaderScreenPreview() {
                 scale = 1.25f,
                 transitionMode = PageTransitionMode.VERTICAL_SCROLL
             ),
+            renderWidthPx = 1080,
+            getCachedPage = { _, _ -> null },
+            loadPageBitmap = { _, _ -> null },
+            getPageAspectRatio = { 0.707f },
             onPageChange = {},
             onScaleChange = {},
             onResetScale = {},

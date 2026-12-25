@@ -5,13 +5,19 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import website.lamnd.docforgepdf.core.data.local.saf.SafUriManager
+import website.lamnd.docforgepdf.core.pdf.PdfDocumentSession
+import website.lamnd.docforgepdf.core.pdf.PdfLoadException
+import website.lamnd.docforgepdf.core.pdf.PdfSessionConfig
 import website.lamnd.docforgepdf.core.pdf.PdfSplitMergeEngine
+import website.lamnd.docforgepdf.core.pdf.toVietnameseMessage
 import java.io.File
 
 sealed interface SplitUiState {
@@ -21,7 +27,8 @@ sealed interface SplitUiState {
     data class FileLoaded(
         val selectedFile: File,
         val originalFileName: String,
-        val thumbnails: List<Bitmap?>,
+        val sessionId: Long,
+        val totalPages: Int,
         val cutAfterPages: Set<Int>,
         val cutMode: CutMode = CutMode.NOT_CUT
     ) : SplitUiState
@@ -57,33 +64,68 @@ class SplitViewModel : ViewModel() {
     private val _exportState = MutableStateFlow<SplitExportState>(SplitExportState.Idle)
     val exportState: StateFlow<SplitExportState> = _exportState.asStateFlow()
 
+    private var session: PdfDocumentSession? = null
+    private var loadJob: Job? = null
+
     fun load(context: Context, uri: Uri) {
-        viewModelScope.launch {
+        val appContext = context.applicationContext
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _uiState.update { SplitUiState.LoadingFile }
-            val safManager = SafUriManager(context)
-            var originalFileName = safManager.getDisplayName(uri)
-            val dotIndex = originalFileName.lastIndexOf(".")
-            originalFileName =
-                if (dotIndex <= 0) originalFileName else originalFileName.substring(0, dotIndex)
-            val tempFile = safManager.copyUriToTempFile(uri, "split_")
-            if (tempFile != null) {
-                val thumbnails = PdfSplitMergeEngine.loadPageThumbnails(tempFile)
+            try {
+                val resolved = SafUriManager(appContext)
+                    .resolveReadableFile(uri, "split_")
+                    .getOrElse { err ->
+                        _uiState.update {
+                            SplitUiState.Error(err.message ?: "Lỗi trong quá trình tải tệp")
+                        }
+                        return@launch
+                    }
+
+                val newSession = PdfDocumentSession.openFromFile(
+                    file = resolved.file,
+                    config = PdfSessionConfig.thumbnailPreset(),
+                    deleteFileOnClose = resolved.isOwnedTempFile
+                ).getOrElse { err ->
+                    val message = if (err is PdfLoadException) {
+                        err.code.toVietnameseMessage()
+                    } else {
+                        err.message ?: "Lỗi trong quá trình tải tệp"
+                    }
+                    _uiState.update { SplitUiState.Error(message) }
+                    return@launch
+                }
+
+                val oldSession = session
+                session = newSession
+                oldSession?.close()
+
+                val baseName = resolved.displayName.substringBeforeLast(".").ifBlank { resolved.displayName }
+
                 _uiState.update {
                     SplitUiState.FileLoaded(
-                        tempFile,
-                        originalFileName,
-                        thumbnails,
-                        emptySet()
+                        selectedFile = resolved.file,
+                        originalFileName = baseName,
+                        sessionId = newSession.sessionId,
+                        totalPages = newSession.pageCount,
+                        cutAfterPages = emptySet()
                     )
                 }
-            } else {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 _uiState.update {
-                    SplitUiState.Error("Lỗi trong quá trình tải tệp")
+                    SplitUiState.Error(e.message ?: "Lỗi trong quá trình tải tệp")
                 }
             }
-
         }
     }
+
+    fun getCachedThumbnail(pageIndex: Int, targetWidthPx: Int): Bitmap? =
+        session?.getCachedPage(pageIndex, targetWidthPx)
+
+    suspend fun loadThumbnail(pageIndex: Int, targetWidthPx: Int): Bitmap? =
+        session?.renderThumbnail(pageIndex, targetWidthPx)
 
     fun exportPdf(outputName: String) {
         if (uiState.value !is SplitUiState.FileLoaded) return
@@ -115,7 +157,8 @@ class SplitViewModel : ViewModel() {
         if (uiState.value !is SplitUiState.FileLoaded) return
 
         val state = uiState.value as SplitUiState.FileLoaded
-        val cutAfterPages = (0 until state.thumbnails.size - 1).toSet()
+        if (state.totalPages <= 1) return
+        val cutAfterPages = (0 until state.totalPages - 1).toSet()
 
         _uiState.update {
             state.copy(cutAfterPages = cutAfterPages, cutMode = CutMode.CUT_EVERY_PAGE)
@@ -126,7 +169,8 @@ class SplitViewModel : ViewModel() {
         if (uiState.value !is SplitUiState.FileLoaded) return
 
         val state = uiState.value as SplitUiState.FileLoaded
-        val cutAfterPages = (0 until state.thumbnails.size - 1 step 2).toSet()
+        if (state.totalPages <= 1) return
+        val cutAfterPages = (0 until state.totalPages - 1 step 2).toSet()
 
         _uiState.update {
             state.copy(cutAfterPages = cutAfterPages, cutMode = CutMode.CUT_EVERY_TWO_PAGE)
@@ -137,8 +181,9 @@ class SplitViewModel : ViewModel() {
         if (uiState.value !is SplitUiState.FileLoaded) return
 
         val state = uiState.value as SplitUiState.FileLoaded
+        if (state.totalPages <= 1) return
 
-        val mid = (state.thumbnails.size / 2) - 1
+        val mid = (state.totalPages / 2) - 1
         val cutAfterPages = setOf(mid)
 
         _uiState.update {
@@ -150,13 +195,14 @@ class SplitViewModel : ViewModel() {
         if (uiState.value !is SplitUiState.FileLoaded) return
 
         val state = uiState.value as SplitUiState.FileLoaded
+        if (afterPage !in 0 until state.totalPages - 1) return
 
         val cutAfterPages = state.cutAfterPages + afterPage
 
-        val mid = (state.thumbnails.size / 2) - 1
+        val mid = (state.totalPages / 2) - 1
 
         val cutMode = if (afterPage == mid && cutAfterPages.size == 1) CutMode.CUT_HALF
-        else if (cutAfterPages.size == state.thumbnails.size - 1) CutMode.CUT_EVERY_PAGE
+        else if (cutAfterPages.size == state.totalPages - 1) CutMode.CUT_EVERY_PAGE
         else CutMode.NONE
 
         _uiState.update {
@@ -174,7 +220,7 @@ class SplitViewModel : ViewModel() {
 
         val cutAfterPages = state.cutAfterPages - afterPage
 
-        val mid = (state.thumbnails.size / 2) - 1
+        val mid = (state.totalPages / 2) - 1
 
         val cutMode = if (cutAfterPages.isEmpty()) CutMode.NOT_CUT
         else if (cutAfterPages.size == 1 && cutAfterPages.contains(mid)) CutMode.CUT_HALF
@@ -189,9 +235,17 @@ class SplitViewModel : ViewModel() {
     }
 
     fun clear() {
+        loadJob?.cancel()
+        session?.close()
+        session = null
         _exportState.update { SplitExportState.Idle }
         _uiState.update { SplitUiState.Idle }
     }
 
-
+    override fun onCleared() {
+        super.onCleared()
+        loadJob?.cancel()
+        session?.close()
+        session = null
+    }
 }

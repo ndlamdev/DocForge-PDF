@@ -55,6 +55,7 @@ import website.lamnd.docforgepdf.core.pdf.PdfNormalizedRect
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 
 @Stable
 class ReaderZoomState(initialScale: Float = ReaderViewportMath.MIN_SCALE) {
@@ -174,7 +175,7 @@ class ReaderZoomState(initialScale: Float = ReaderViewportMath.MIN_SCALE) {
         }
     }
 
-    suspend fun snapToScale(targetScale: Float) {
+    fun snapToScale(targetScale: Float) {
         cancelActiveAnimation()
         val clampedTarget = targetScale.coerceIn(ReaderViewportMath.MIN_SCALE, ReaderViewportMath.MAX_SCALE)
         val vpW = viewportSize.width.toFloat()
@@ -200,15 +201,6 @@ class ReaderZoomState(initialScale: Float = ReaderViewportMath.MIN_SCALE) {
         offsetX = newPan.x
         offsetY = newPan.y
     }
-
-    suspend fun reset(animate: Boolean = true) {
-        if (animate) {
-            animateToScale(ReaderViewportMath.MIN_SCALE, focalPoint = null)
-        } else {
-            resetImmediate()
-        }
-    }
-
     fun resetImmediate() {
         cancelActiveAnimation()
         scale = ReaderViewportMath.MIN_SCALE
@@ -242,6 +234,7 @@ fun rememberReaderZoomState(vararg keys: Any?): ReaderZoomState =
 
 @Composable
 fun ReaderZoomableViewport(
+    modifier: Modifier = Modifier,
     zoomState: ReaderZoomState,
     contentWidthPx: Float,
     contentHeightPx: Float,
@@ -249,7 +242,6 @@ fun ReaderZoomableViewport(
     verticalScrollDispatch: ((deltaUnscaled: Float) -> Float)? = null,
     onLiveScaleChanged: (Float) -> Unit,
     onSingleTap: () -> Unit,
-    modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -426,7 +418,7 @@ fun ReaderZoomableViewport(
                                             lastTapPos = upPos
                                             pendingSingleTapJob?.cancel()
                                             pendingSingleTapJob = coroutineScope.launch {
-                                                delay(doubleTapTimeoutMs)
+                                                delay(doubleTapTimeoutMs.milliseconds)
                                                 latestOnSingleTap()
                                             }
                                         }
@@ -685,7 +677,7 @@ fun CrispZoomTileOverlay(
                 if (snap.viewportWidth <= 0 || snap.viewportHeight <= 0 || snap.pageRect.width <= 0f) {
                     return@collectLatest
                 }
-                delay(160)
+                delay(160.milliseconds)
                 val region = ReaderViewportMath.computeVisibleNormalizedRegion(
                     viewportWidth = snap.viewportWidth.toFloat(),
                     viewportHeight = snap.viewportHeight.toFloat(),

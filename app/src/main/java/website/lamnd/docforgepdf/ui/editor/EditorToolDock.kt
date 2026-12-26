@@ -39,7 +39,6 @@ import androidx.compose.material.icons.rounded.FormatAlignCenter
 import androidx.compose.material.icons.rounded.FormatBold
 import androidx.compose.material.icons.rounded.FormatColorFill
 import androidx.compose.material.icons.rounded.FormatItalic
-import androidx.compose.material.icons.rounded.FormatPaint
 import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -63,6 +62,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -148,8 +148,17 @@ fun EditorToolDock(
     var propertiesExpanded by remember { mutableStateOf(true) }
     var showColorPickerDialog by remember { mutableStateOf(false) }
     var pickingFillColor by remember { mutableStateOf(false) }
+    val eraserSliderState = rememberSliderState(
+        value = uiState.eraserRadiusRatio,
+        trackRange = 0.014f..0.08f
+    )
 
     val selectedAnn = uiState.selectedAnnotation
+    val sizeSliderState = rememberSliderState(
+        value = (selectedAnn as? PdfAnnotation.Text)?.fontSizeRatio ?: uiState.textFontSizeRatio,
+        trackRange = 0.016f..0.09f
+    )
+
     val effectiveTool = when (selectedAnn) {
         is PdfAnnotation.Freehand -> if (selectedAnn.isHighlighter) EditorTool.HIGHLIGHTER else EditorTool.PEN
         is PdfAnnotation.Shape -> EditorTool.SHAPE
@@ -176,8 +185,17 @@ fun EditorToolDock(
         is PdfAnnotation.Signature -> selectedAnn.strokeWidthRatio
         else -> uiState.strokeWidthRatio
     }
+    val activeWidthSliderState = rememberSliderState(
+        value = activeWidth,
+        trackRange = 0.002f..0.025f
+    )
 
     val activeOpacity = selectedAnn?.opacity ?: uiState.opacity
+    val activeOpacitySliderState = rememberSliderState(
+        value = activeOpacity,
+        trackRange = 0.15f..1f
+    )
+
     val activeStyle = when (selectedAnn) {
         is PdfAnnotation.Freehand -> selectedAnn.strokeStyle
         is PdfAnnotation.Shape -> selectedAnn.strokeStyle
@@ -261,11 +279,14 @@ fun EditorToolDock(
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Cỡ tẩy", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(52.dp))
+                            Text(
+                                "Cỡ tẩy",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.width(52.dp)
+                            )
                             Slider(
-                                value = uiState.eraserRadiusRatio,
+                                state = eraserSliderState,
                                 onValueChange = onEraserRadiusChange,
-                                valueRange = 0.014f..0.08f,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
@@ -306,7 +327,9 @@ fun EditorToolDock(
                                             .background(Color(argb))
                                             .border(
                                                 width = if (isSelected) 3.dp else 1.dp,
-                                                color = if (isSelected) FeatureTheme.Editor.primary else Color.Gray.copy(alpha = 0.6f),
+                                                color = if (isSelected) FeatureTheme.Editor.primary else Color.Gray.copy(
+                                                    alpha = 0.6f
+                                                ),
                                                 shape = CircleShape
                                             )
                                             .clickable { onColorChange(argb) }
@@ -319,7 +342,11 @@ fun EditorToolDock(
                                     },
                                     modifier = Modifier.size(28.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Palette, contentDescription = "Chọn màu khác", modifier = Modifier.size(20.dp))
+                                    Icon(
+                                        Icons.Rounded.Palette,
+                                        contentDescription = "Chọn màu khác",
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
 
                                 if (effectiveTool == EditorTool.SHAPE) {
@@ -327,7 +354,9 @@ fun EditorToolDock(
                                     FilterChip(
                                         selected = (selectedAnn as? PdfAnnotation.Shape)?.fillColorArgb != null || uiState.fillColorArgb != null,
                                         onClick = {
-                                            val currentFill = (selectedAnn as? PdfAnnotation.Shape)?.fillColorArgb ?: uiState.fillColorArgb
+                                            val currentFill =
+                                                (selectedAnn as? PdfAnnotation.Shape)?.fillColorArgb
+                                                    ?: uiState.fillColorArgb
                                             if (currentFill != null) {
                                                 onFillColorChange(null)
                                             } else {
@@ -336,10 +365,15 @@ fun EditorToolDock(
                                             }
                                         },
                                         leadingIcon = {
-                                            Icon(Icons.Rounded.FormatColorFill, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Icon(
+                                                Icons.Rounded.FormatColorFill,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
                                         },
                                         label = {
-                                            val hasFill = (selectedAnn as? PdfAnnotation.Shape)?.fillColorArgb != null || uiState.fillColorArgb != null
+                                            val hasFill =
+                                                (selectedAnn as? PdfAnnotation.Shape)?.fillColorArgb != null || uiState.fillColorArgb != null
                                             Text(if (hasFill) "Bỏ tô" else "Tô nền")
                                         }
                                     )
@@ -356,7 +390,13 @@ fun EditorToolDock(
                         }
 
                         // Stroke thickness & style for drawing tools
-                        if (effectiveTool in listOf(EditorTool.PEN, EditorTool.HIGHLIGHTER, EditorTool.SHAPE, EditorTool.SIGNATURE)) {
+                        if (effectiveTool in listOf(
+                                EditorTool.PEN,
+                                EditorTool.HIGHLIGHTER,
+                                EditorTool.SHAPE,
+                                EditorTool.SIGNATURE
+                            )
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -374,9 +414,8 @@ fun EditorToolDock(
                                     )
                                 }
                                 Slider(
-                                    value = activeWidth,
+                                    state = activeWidthSliderState,
                                     onValueChange = onStrokeWidthChange,
-                                    valueRange = 0.002f..0.025f,
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (effectiveTool == EditorTool.PEN || effectiveTool == EditorTool.SHAPE) {
@@ -384,11 +423,16 @@ fun EditorToolDock(
                                         StrokeStyle.SOLID to "Liền",
                                         StrokeStyle.DASHED to "Đứt",
                                         StrokeStyle.DOTTED to "Chấm"
-                                    ).forEach { (style, label) ->
+                                    ).forEach { [style, label] ->
                                         FilterChip(
                                             selected = activeStyle == style,
                                             onClick = { onStrokeStyleChange(style) },
-                                            label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                                            label = {
+                                                Text(
+                                                    label,
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                            }
                                         )
                                     }
                                 }
@@ -401,7 +445,6 @@ fun EditorToolDock(
                             val bold = txt?.isBold ?: uiState.textBold
                             val italic = txt?.isItalic ?: uiState.textItalic
                             val align = txt?.align ?: uiState.textAlign
-                            val size = txt?.fontSizeRatio ?: uiState.textFontSizeRatio
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -411,50 +454,144 @@ fun EditorToolDock(
                             ) {
                                 FilterChip(
                                     selected = bold,
-                                    onClick = { onTextOptionsChange(null, null, false, !bold, null, null) },
-                                    label = { Icon(Icons.Rounded.FormatBold, contentDescription = "Đậm", modifier = Modifier.size(16.dp)) }
+                                    onClick = {
+                                        onTextOptionsChange(
+                                            null,
+                                            null,
+                                            false,
+                                            !bold,
+                                            null,
+                                            null
+                                        )
+                                    },
+                                    label = {
+                                        Icon(
+                                            Icons.Rounded.FormatBold,
+                                            contentDescription = "Đậm",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 )
                                 FilterChip(
                                     selected = italic,
-                                    onClick = { onTextOptionsChange(null, null, false, null, !italic, null) },
-                                    label = { Icon(Icons.Rounded.FormatItalic, contentDescription = "Nghiêng", modifier = Modifier.size(16.dp)) }
+                                    onClick = {
+                                        onTextOptionsChange(
+                                            null,
+                                            null,
+                                            false,
+                                            null,
+                                            !italic,
+                                            null
+                                        )
+                                    },
+                                    label = {
+                                        Icon(
+                                            Icons.Rounded.FormatItalic,
+                                            contentDescription = "Nghiêng",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 )
                                 FilterChip(
                                     selected = align == TextAlignMode.LEFT,
-                                    onClick = { onTextOptionsChange(null, null, false, null, null, TextAlignMode.LEFT) },
-                                    label = { Icon(Icons.AutoMirrored.Rounded.FormatAlignLeft, contentDescription = "Trái", modifier = Modifier.size(16.dp)) }
+                                    onClick = {
+                                        onTextOptionsChange(
+                                            null,
+                                            null,
+                                            false,
+                                            null,
+                                            null,
+                                            TextAlignMode.LEFT
+                                        )
+                                    },
+                                    label = {
+                                        Icon(
+                                            Icons.AutoMirrored.Rounded.FormatAlignLeft,
+                                            contentDescription = "Trái",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 )
                                 FilterChip(
                                     selected = align == TextAlignMode.CENTER,
-                                    onClick = { onTextOptionsChange(null, null, false, null, null, TextAlignMode.CENTER) },
-                                    label = { Icon(Icons.Rounded.FormatAlignCenter, contentDescription = "Giữa", modifier = Modifier.size(16.dp)) }
+                                    onClick = {
+                                        onTextOptionsChange(
+                                            null,
+                                            null,
+                                            false,
+                                            null,
+                                            null,
+                                            TextAlignMode.CENTER
+                                        )
+                                    },
+                                    label = {
+                                        Icon(
+                                            Icons.Rounded.FormatAlignCenter,
+                                            contentDescription = "Giữa",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 )
                                 FilterChip(
                                     selected = align == TextAlignMode.RIGHT,
-                                    onClick = { onTextOptionsChange(null, null, false, null, null, TextAlignMode.RIGHT) },
-                                    label = { Icon(Icons.AutoMirrored.Rounded.FormatAlignRight, contentDescription = "Phải", modifier = Modifier.size(16.dp)) }
+                                    onClick = {
+                                        onTextOptionsChange(
+                                            null,
+                                            null,
+                                            false,
+                                            null,
+                                            null,
+                                            TextAlignMode.RIGHT
+                                        )
+                                    },
+                                    label = {
+                                        Icon(
+                                            Icons.AutoMirrored.Rounded.FormatAlignRight,
+                                            contentDescription = "Phải",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 )
                                 Text("Cỡ", style = MaterialTheme.typography.labelSmall)
                                 Slider(
-                                    value = size,
-                                    onValueChange = { onTextOptionsChange(it, null, false, null, null, null) },
-                                    valueRange = 0.016f..0.09f,
+                                    state = sizeSliderState,
+                                    onValueChange = {
+                                        onTextOptionsChange(
+                                            it,
+                                            null,
+                                            false,
+                                            null,
+                                            null,
+                                            null
+                                        )
+                                    },
                                     modifier = Modifier.width(100.dp)
                                 )
                             }
                         }
 
                         // Opacity row for tools that support it
-                        if (effectiveTool in listOf(EditorTool.PEN, EditorTool.HIGHLIGHTER, EditorTool.SHAPE, EditorTool.TEXT, EditorTool.IMAGE, EditorTool.STAMP)) {
+                        if (effectiveTool in listOf(
+                                EditorTool.PEN,
+                                EditorTool.HIGHLIGHTER,
+                                EditorTool.SHAPE,
+                                EditorTool.TEXT,
+                                EditorTool.IMAGE,
+                                EditorTool.STAMP
+                            )
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Độ mờ", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(50.dp))
+                                Text(
+                                    "Độ mờ",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.width(50.dp)
+                                )
                                 Slider(
-                                    value = activeOpacity,
+                                    state = activeOpacitySliderState,
                                     onValueChange = onOpacityChange,
-                                    valueRange = 0.15f..1f,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
@@ -477,9 +614,15 @@ fun EditorToolDock(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 items(toolDockItems) { item ->
-                    val isActive = uiState.activeTool == item.tool && item.tool !in listOf(EditorTool.SIGNATURE, EditorTool.STAMP, EditorTool.IMAGE)
-                    val bg = if (isActive) FeatureTheme.Editor.containerColor() else Color.Transparent
-                    val fg = if (isActive) FeatureTheme.Editor.onContainerColor() else MaterialTheme.colorScheme.onSurfaceVariant
+                    val isActive = uiState.activeTool == item.tool && item.tool !in listOf(
+                        EditorTool.SIGNATURE,
+                        EditorTool.STAMP,
+                        EditorTool.IMAGE
+                    )
+                    val bg =
+                        if (isActive) FeatureTheme.Editor.containerColor() else Color.Transparent
+                    val fg =
+                        if (isActive) FeatureTheme.Editor.onContainerColor() else MaterialTheme.colorScheme.onSurfaceVariant
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -518,7 +661,9 @@ fun EditorToolDock(
     if (showColorPickerDialog) {
         SimpleHsvColorDialog(
             title = if (pickingFillColor) "Chọn màu tô nền" else "Chọn màu tùy chỉnh",
-            initialColor = Color(if (pickingFillColor) (uiState.fillColorArgb ?: 0x44FACC15) else activeColor),
+            initialColor = Color(
+                if (pickingFillColor) (uiState.fillColorArgb ?: 0x44FACC15) else activeColor
+            ),
             onDismiss = { showColorPickerDialog = false },
             onConfirm = { picked ->
                 if (pickingFillColor) {
@@ -549,11 +694,17 @@ private fun ShapePickerRow(
         Triple(ShapeType.CROSS, "X", Icons.Rounded.Close)
     )
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(items) { (type, label, icon) ->
+        items(items) { [type, label, icon] ->
             FilterChip(
                 selected = selected == type,
                 onClick = { onSelect(type) },
-                leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                leadingIcon = {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
                 label = { Text(label, style = MaterialTheme.typography.labelSmall) }
             )
         }
@@ -576,6 +727,18 @@ private fun SimpleHsvColorDialog(
     val preview = remember(hue, sat, value) {
         Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, value)))
     }
+    val hueSliderState = rememberSliderState(
+        value = initHsv[0],
+        trackRange = 0f..360f
+    )
+    val satSliderState = rememberSliderState(
+        value = initHsv[1].coerceAtLeast(0.15f),
+        trackRange = 0f..1f
+    )
+    val lightSliderState = rememberSliderState(
+        value = initHsv[2].coerceAtLeast(0.25f),
+        trackRange = 0f..1f
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -590,12 +753,21 @@ private fun SimpleHsvColorDialog(
                         .background(preview)
                         .border(1.dp, Color.Gray, RoundedCornerShape(10.dp))
                 )
-                Text("Sắc độ (Hue): ${hue.roundToInt()}°", style = MaterialTheme.typography.labelSmall)
-                Slider(value = hue, onValueChange = { hue = it }, valueRange = 0f..360f)
-                Text("Độ bão hòa: ${(sat * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall)
-                Slider(value = sat, onValueChange = { sat = it }, valueRange = 0f..1f)
-                Text("Độ sáng: ${(value * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall)
-                Slider(value = value, onValueChange = { value = it }, valueRange = 0f..1f)
+                Text(
+                    "Sắc độ (Hue): ${hue.roundToInt()}°",
+                    style = MaterialTheme.typography.labelSmall
+                )
+                Slider(state = hueSliderState, onValueChange = { hue = it })
+                Text(
+                    "Độ bão hòa: ${(sat * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.labelSmall
+                )
+                Slider(state = satSliderState, onValueChange = { sat = it })
+                Text(
+                    "Độ sáng: ${(value * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.labelSmall
+                )
+                Slider(state = lightSliderState, onValueChange = { value = it })
             }
         },
         confirmButton = {

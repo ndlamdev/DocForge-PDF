@@ -181,7 +181,6 @@ class OrganizerViewModel : ViewModel() {
     }
 
     override fun onCleared() {
-        super.onCleared()
         loadJob?.cancel()
         session?.close()
         session = null

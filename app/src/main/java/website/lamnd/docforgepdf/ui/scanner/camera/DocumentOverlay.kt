@@ -14,18 +14,18 @@ import kotlin.math.max
 
 @Composable
 fun DocumentOverlay(
+    modifier: Modifier = Modifier,
     quad: QuadPoints?,
     frameWidth: Int,
     frameHeight: Int,
-    holdProgress: Float = 0f,
-    modifier: Modifier = Modifier
+    holdProgress: Float = 0f
 ) {
     Canvas(modifier = modifier.fillMaxSize()) {
         val currentQuad = quad ?: return@Canvas
         if (size.width <= 0f || size.height <= 0f) return@Canvas
 
         // Khớp tọa độ chuẩn hóa với PreviewView.ScaleType.FILL_CENTER
-        val (drawnW, drawnH, offsetX, offsetY) = if (frameWidth > 0 && frameHeight > 0) {
+        val [drawnW, drawnH, offsetX, offsetY] = if (frameWidth > 0 && frameHeight > 0) {
             val scale = max(size.width / frameWidth.toFloat(), size.height / frameHeight.toFloat())
             val w = frameWidth * scale
             val h = frameHeight * scale

@@ -203,10 +203,10 @@ sealed interface DocumentBlock {
 
         override fun hashCode(): Int {
             var result = bytes.contentHashCode()
-            result = 31 * result + (mimeHint?.hashCode() ?: 0)
-            result = 31 * result + (widthPt?.hashCode() ?: 0)
-            result = 31 * result + (heightPt?.hashCode() ?: 0)
-            result = 31 * result + (caption?.hashCode() ?: 0)
+            result = 31 * result + mimeHint.hashCode()
+            result = 31 * result + widthPt.hashCode()
+            result = 31 * result + heightPt.hashCode()
+            result = 31 * result + caption.hashCode()
             return result
         }
     }
@@ -242,7 +242,7 @@ data class SlideElement(
         result = 31 * result + widthRatio.hashCode()
         result = 31 * result + heightRatio.hashCode()
         result = 31 * result + paragraphs.hashCode()
-        result = 31 * result + (table?.hashCode() ?: 0)
+        result = 31 * result + table.hashCode()
         result = 31 * result + (imageBytes?.contentHashCode() ?: 0)
         return result
     }

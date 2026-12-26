@@ -34,6 +34,8 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.roundToInt
+import androidx.core.graphics.scale
+import kotlin.time.Duration.Companion.milliseconds
 
 data class ScannedPage(
     val id: String = UUID.randomUUID().toString(),
@@ -140,13 +142,9 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         refreshPreviewAndThumbnail(newIndex, alsoRefreshThumbnail = true)
     }
 
-    fun addPages(bitmaps: List<Bitmap>) {
-        addPagesWithQuads(bitmaps.map { it to null })
-    }
-
     fun addPagesWithQuads(items: List<Pair<Bitmap, QuadPoints?>>) {
         if (items.isEmpty()) return
-        val newPages = items.map { (bitmap, quad) ->
+        val newPages = items.map { [bitmap, quad] ->
             ScannedPage(
                 originalBitmap = bitmap,
                 quadPoints = quad ?: QuadPoints.default()
@@ -332,14 +330,6 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         generateMissingThumbnails(capturedPages.drop(1))
     }
 
-    fun resetToCamera() {
-        previewJob?.cancel()
-        detectJob?.cancel()
-        capturedPages.clear()
-        thumbnailCache.clear()
-        _uiState.value = cameraViewState()
-    }
-
     private fun updateEditStateAndRefresh(pageIndex: Int, alsoRefreshThumbnail: Boolean) {
         val currentState = _uiState.value
         if (currentState is ScannerUiState.EditPages) {
@@ -365,8 +355,8 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
         previewJob?.cancel()
         previewJob = viewModelScope.launch {
-            if (debounceMs > 0L) delay(debounceMs)
-            val (preview, thumb) = withContext(Dispatchers.Default) {
+            if (debounceMs > 0L) delay(debounceMs.milliseconds)
+            val [preview, thumb] = withContext(Dispatchers.Default) {
                 val p = processPageForMaxDim(snapshot, PREVIEW_MAX_DIM)
                 val t = if (alsoRefreshThumbnail || !thumbnailCache.containsKey(snapshot.id)) {
                     processPageForMaxDim(snapshot, THUMBNAIL_MAX_DIM)
@@ -386,7 +376,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                     state.copy(
                         previewBitmap = if (currentPageId == snapshot.id) preview else state.previewBitmap,
                         thumbnails = thumbnailCache.toMap(),
-                        isProcessingPreview = if (currentPageId == snapshot.id) false else state.isProcessingPreview
+                        isProcessingPreview = currentPageId != snapshot.id && state.isProcessingPreview
                     )
                 } else {
                     state
@@ -439,7 +429,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         val scale = maxDim.toFloat() / maxSide.toFloat()
         val targetW = (source.width * scale).roundToInt().coerceAtLeast(1)
         val targetH = (source.height * scale).roundToInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(source, targetW, targetH, true)
+        return source.scale(targetW, targetH)
     }
 
     fun exportToPdf(

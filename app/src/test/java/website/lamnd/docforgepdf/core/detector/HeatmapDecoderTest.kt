@@ -44,7 +44,7 @@ class HeatmapDecoderTest {
             109.6f to 108.1f, // BR
             18.4f to 104.8f   // BL
         )
-        expected.forEachIndexed { c, (x, y) ->
+        expected.forEachIndexed { c, [x, y] ->
             writeGaussianPeak(heatmaps, c, h, w, x, y, amplitude = 0.92f)
         }
 

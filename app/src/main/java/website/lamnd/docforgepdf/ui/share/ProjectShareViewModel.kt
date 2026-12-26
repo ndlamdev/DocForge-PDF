@@ -75,8 +75,4 @@ class ProjectShareViewModel: ViewModel() {
         _uiState.update { ShareUiState.Idle }
         ProjectShareEngine.cleanupTempShareFiles(context)
     }
-
-    fun clearError() {
-        _uiState.update { ShareUiState.Idle }
-    }
 }

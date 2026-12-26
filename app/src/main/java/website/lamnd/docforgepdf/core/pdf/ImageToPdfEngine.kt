@@ -68,7 +68,7 @@ object ImageToPdfEngine {
                     PdfOrientation.LANDSCAPE -> true
                 }
 
-                val (pageWidth, pageHeight) = if (options.pageSize == PdfPageSize.FIT_IMAGE) {
+                val [pageWidth, pageHeight] = if (options.pageSize == PdfPageSize.FIT_IMAGE) {
                     Pair(bitmap.width.toFloat(), bitmap.height.toFloat())
                 } else {
                     val baseW = if (isLandscape) options.pageSize.heightPoints else options.pageSize.widthPoints

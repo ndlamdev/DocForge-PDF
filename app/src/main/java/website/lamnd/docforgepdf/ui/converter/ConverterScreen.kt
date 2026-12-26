@@ -20,16 +20,15 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -57,7 +56,6 @@ import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
 import website.lamnd.docforgepdf.ui.common.component.AppEmptyState
 import website.lamnd.docforgepdf.ui.help.InputNameFileDialog
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConverterScreen(
     viewModel: ConverterViewModel = viewModel(),
@@ -221,7 +219,7 @@ fun ConverterScreen(
                     ) {
                         IconButton(onClick = { documentPicker.launch(arrayOf("*/*")) }) {
                             Icon(
-                                imageVector = Icons.Rounded.NoteAdd,
+                                imageVector = Icons.AutoMirrored.Rounded.NoteAdd,
                                 contentDescription = "Thêm tệp",
                                 tint = FeatureTheme.Converter.primary
                             )

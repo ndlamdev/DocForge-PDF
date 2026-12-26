@@ -1,7 +1,6 @@
 package website.lamnd.docforgepdf.ui.reader
 
 import android.annotation.SuppressLint
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -47,7 +46,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,7 +53,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import website.lamnd.docforgepdf.core.pdf.PdfNormalizedRect
-import website.lamnd.docforgepdf.core.ui.theme.DocForgePDFTheme
 import website.lamnd.docforgepdf.ui.common.component.AppEmptyState
 import website.lamnd.docforgepdf.ui.common.component.LazyPdfPageImage
 import website.lamnd.docforgepdf.ui.common.dialog.AppErrorDialog
@@ -778,104 +775,5 @@ private fun ButtonNavReaderView(
             onNext = onGoToNextPage,
             modifier = Modifier.fillMaxSize()
         )
-    }
-}
-
-@Preview(name = "Reader Screen Portrait", showBackground = true)
-@Composable
-private fun ReaderScreenPortraitPreview() {
-    DocForgePDFTheme {
-        val sampleState = ReaderUiState(
-            fileName = "BaoCao_TaiChinh_2026.pdf",
-            currentPage = 3,
-            totalPages = 24,
-            scale = 1.25f,
-            transitionMode = PageTransitionMode.HORIZONTAL_PAGER,
-            fitMode = ReaderFitMode.FIT_PAGE
-        )
-        Box(modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFFE6EAF0))) {
-            ReaderTopBarOverlay(
-                visible = true,
-                fileName = sampleState.fileName,
-                currentPage = sampleState.currentPage,
-                totalPages = sampleState.totalPages,
-                canEdit = true,
-                onBack = {},
-                onEditPdf = {},
-                onOpenJumpDialog = {},
-                onPickFile = {},
-                onOpenDrawer = {},
-                modifier = Modifier.align(Alignment.TopCenter)
-            )
-            ReaderBottomHudOverlay(
-                visible = true,
-                uiState = sampleState,
-                isLandscape = false,
-                onScrubCommit = {},
-                onOpenJumpDialog = {},
-                onToggleFitMode = {},
-                onRotateClockwise = {},
-                onZoomOut = {},
-                onResetZoom = {},
-                onZoomIn = {},
-                onOpenSettingsSheet = {},
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-        }
-    }
-}
-
-@Preview(
-    name = "Reader Screen Landscape",
-    showBackground = true,
-    uiMode = Configuration.UI_MODE_NIGHT_YES,
-    widthDp = 800,
-    heightDp = 360
-)
-@Composable
-private fun ReaderScreenLandscapePreview() {
-    DocForgePDFTheme {
-        val sampleState = ReaderUiState(
-            fileName = "Presentation_Landscape.pdf",
-            currentPage = 2,
-            totalPages = 10,
-            scale = 2.0f,
-            rotationDegrees = 90,
-            transitionMode = PageTransitionMode.HORIZONTAL_PAGER,
-            fitMode = ReaderFitMode.FIT_PAGE
-        )
-        Box(modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF16191F))) {
-            ReaderTopBarOverlay(
-                visible = true,
-                fileName = sampleState.fileName,
-                currentPage = sampleState.currentPage,
-                totalPages = sampleState.totalPages,
-                canEdit = false,
-                onBack = {},
-                onEditPdf = {},
-                onOpenJumpDialog = {},
-                onPickFile = {},
-                onOpenDrawer = {},
-                modifier = Modifier.align(Alignment.TopCenter)
-            )
-            ReaderBottomHudOverlay(
-                visible = true,
-                uiState = sampleState,
-                isLandscape = true,
-                onScrubCommit = {},
-                onOpenJumpDialog = {},
-                onToggleFitMode = {},
-                onRotateClockwise = {},
-                onZoomOut = {},
-                onResetZoom = {},
-                onZoomIn = {},
-                onOpenSettingsSheet = {},
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-        }
     }
 }

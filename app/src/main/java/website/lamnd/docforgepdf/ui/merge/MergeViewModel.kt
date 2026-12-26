@@ -147,7 +147,6 @@ class MergeViewModel : ViewModel() {
     }
 
     override fun onCleared() {
-        super.onCleared()
         deleteAllOwnedTempFiles()
     }
 

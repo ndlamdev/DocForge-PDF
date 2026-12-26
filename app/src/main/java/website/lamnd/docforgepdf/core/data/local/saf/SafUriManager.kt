@@ -10,8 +10,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.io.InputStream
-import java.io.OutputStream
 
 data class ResolvedPdfFile(
     val file: File,
@@ -41,26 +39,6 @@ class SafUriManager(private val context: Context) {
             }
         }
         return name
-    }
-
-    fun getFileSize(uri: Uri): Long {
-        var size = 0L
-        if (uri.scheme == "content") {
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (sizeIndex != -1 && !cursor.isNull(sizeIndex)) {
-                        size = cursor.getLong(sizeIndex)
-                    }
-                }
-            }
-        } else if (uri.scheme == "file") {
-            uri.path?.let {
-                val file = File(it)
-                if (file.exists()) size = file.length()
-            }
-        }
-        return size
     }
 
     fun copyUriToTempFile(uri: Uri, prefix: String = "doc_", suffix: String? = null): File? {
@@ -161,28 +139,6 @@ class SafUriManager(private val context: Context) {
 
     companion object {
         private const val DEFAULT_BUFFER_SIZE_BYTES = 64 * 1024
-    }
-
-    fun openInputStream(uri: Uri): InputStream? {
-        return try {
-            context.contentResolver.openInputStream(uri)
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
-        }
-    }
-
-    fun openOutputStream(uri: Uri): OutputStream? {
-        return try {
-            context.contentResolver.openOutputStream(uri)
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
-        }
-    }
-
-    fun copyStream(inputStream: InputStream, outputStream: OutputStream): Long {
-        return inputStream.copyTo(outputStream)
     }
 
     private fun getExtensionFromUri(uri: Uri): String? {

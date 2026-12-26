@@ -161,7 +161,7 @@ class PdfDocumentSession private constructor(
         var bestLowerKey: PdfRenderKey? = null
         var bestLowerBmp: Bitmap? = null
 
-        for ((key, bmp) in snapshot) {
+        for ([key, bmp] in snapshot) {
             if (key.pageIndex != pageIndex || key.rotationDegrees != normRot || bmp.isRecycled) continue
             if (key.widthBucketPx >= targetBucket) {
                 if (bestHigherKey == null || key.widthBucketPx < bestHigherKey.widthBucketPx) {
@@ -231,7 +231,7 @@ class PdfDocumentSession private constructor(
                     val isQuarterTurn = normRot == 90 || normRot == 270
                     val effW = if (isQuarterTurn) pageH else pageW
                     val effH = if (isQuarterTurn) pageW else pageH
-                    val (outW, outH) = computeRenderSize(effW, effH, targetBucket, config)
+                    val [outW, outH] = computeRenderSize(effW, effH, targetBucket, config)
                     // PdfRenderer requires ARGB_8888; white base prevents transparent PDFs from appearing dark.
                     val bitmap = createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
                     bitmap.eraseColor(Color.WHITE)
@@ -286,7 +286,7 @@ class PdfDocumentSession private constructor(
                     val effW = (if (isQuarterTurn) pageH else pageW).coerceAtLeast(1)
                     val effH = (if (isQuarterTurn) pageW else pageH).coerceAtLeast(1)
                     val effAspect = effW.toFloat() / effH.toFloat()
-                    val (outW, outH) = computeRegionRenderSize(
+                    val [outW, outH] = computeRegionRenderSize(
                         regionWidthRatio = clampedRegion.width,
                         regionHeightRatio = clampedRegion.height,
                         effectivePageAspectRatio = effAspect,
@@ -645,9 +645,9 @@ class PdfDocumentSession private constructor(
             val result = ArrayList<Int>(radius * 2)
             for (offset in 1..radius) {
                 val next = centerPage + offset
-                if (next in 0 until pageCount && next != centerPage) result.add(next)
+                if (next in 0 until pageCount) result.add(next)
                 val prev = centerPage - offset
-                if (prev in 0 until pageCount && prev != centerPage) result.add(prev)
+                if (prev in 0 until pageCount) result.add(prev)
             }
             return result
         }

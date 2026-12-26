@@ -5,9 +5,9 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import androidx.compose.ui.geometry.Offset
+import androidx.core.graphics.createBitmap
 import kotlin.math.hypot
 import kotlin.math.max
-import androidx.core.graphics.createBitmap
 
 data class QuadPoints(
     val topLeft: Offset = Offset(0.11f, 0.05f),
@@ -15,13 +15,6 @@ data class QuadPoints(
     val bottomRight: Offset = Offset(0.89f, 0.95f),
     val bottomLeft: Offset = Offset(0.11f, 0.95f)
 ) {
-    fun getPoint(index: Int): Offset = when (index) {
-        0 -> topLeft
-        1 -> topRight
-        2 -> bottomRight
-        3 -> bottomLeft
-        else -> topLeft
-    }
 
     fun updatePoint(index: Int, point: Offset): QuadPoints = when (index) {
         0 -> copy(topLeft = point)

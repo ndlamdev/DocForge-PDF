@@ -16,6 +16,7 @@ import website.lamnd.docforgepdf.utils.helper.FileHelper
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
+import androidx.core.graphics.createBitmap
 
 data class PdfVerificationResult(
     val passed: Boolean,
@@ -70,7 +71,7 @@ object PdfOutputVerifier {
                 val tw = 300
                 val th = (firstPage.height.toFloat() / firstPage.width.coerceAtLeast(1) * tw)
                     .roundToInt().coerceAtLeast(1)
-                val bmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
+                val bmp = createBitmap(tw, th)
                 try {
                     bmp.eraseColor(Color.WHITE)
                     firstPage.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
@@ -92,7 +93,7 @@ object PdfOutputVerifier {
                         val sw = 150
                         val sh = (page.height.toFloat() / page.width.coerceAtLeast(1) * sw)
                             .roundToInt().coerceAtLeast(1)
-                        val bmp = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
+                        val bmp = createBitmap(sw, sh)
                         try {
                             bmp.eraseColor(Color.WHITE)
                             page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
@@ -244,7 +245,7 @@ object UniversalToPdfConverter {
                     try {
                         val renderResult = if (source.preflight.format.isImage) {
                             onProgress(ConversionProgress(stepIndex, sources.size, source.displayName, ConversionStage.RENDERING))
-                            ImagePageRenderer.renderImageFile(context, document, source.file, source.displayName, options)
+                            ImagePageRenderer.renderImageFile(document, source.file, source.displayName, options)
                         } else {
                             onProgress(ConversionProgress(stepIndex, sources.size, source.displayName, ConversionStage.PARSING))
                             val parser = parserFor(source.preflight.format)

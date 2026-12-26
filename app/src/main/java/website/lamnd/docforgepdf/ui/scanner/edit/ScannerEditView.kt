@@ -36,7 +36,6 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,7 +77,6 @@ import website.lamnd.docforgepdf.ui.common.dialog.AppExportingProgressDialog
 import website.lamnd.docforgepdf.ui.scanner.ScannedPage
 import website.lamnd.docforgepdf.ui.scanner.crop.QuadCropView
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScannerEditView(
     pages: List<ScannedPage>,
@@ -106,6 +105,14 @@ fun ScannerEditView(
     var isCropMode by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var showAdjustPanel by remember { mutableStateOf(false) }
+    val brightnessSliderState = rememberSliderState(
+        value = currentPage.enhancementOptions.brightness,
+        trackRange = -1f..1f
+    )
+    val contrastSliderState = rememberSliderState(
+        value = currentPage.enhancementOptions.contrast,
+        trackRange = -1f..1f
+    )
 
     Scaffold(
         topBar = {
@@ -323,19 +330,27 @@ fun ScannerEditView(
                                     if (!opts.isNeutral) {
                                         TextButton(
                                             onClick = {
-                                                onUpdateEnhancementOptions(selectedPageIndex, EnhancementOptions.DEFAULT)
+                                                onUpdateEnhancementOptions(
+                                                    selectedPageIndex,
+                                                    EnhancementOptions.DEFAULT
+                                                )
                                             }
                                         ) {
-                                            Text("Đặt lại", style = MaterialTheme.typography.labelSmall)
+                                            Text(
+                                                "Đặt lại",
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
                                         }
                                     }
                                 }
                                 Slider(
-                                    value = opts.brightness,
+                                    state = brightnessSliderState,
                                     onValueChange = { value ->
-                                        onUpdateEnhancementOptions(selectedPageIndex, opts.copy(brightness = value))
+                                        onUpdateEnhancementOptions(
+                                            selectedPageIndex,
+                                            opts.copy(brightness = value)
+                                        )
                                     },
-                                    valueRange = -1f..1f
                                 )
                                 Text(
                                     text = "Tương phản (${(opts.contrast * 100).toInt()})",
@@ -343,11 +358,13 @@ fun ScannerEditView(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Slider(
-                                    value = opts.contrast,
+                                    state = contrastSliderState,
                                     onValueChange = { value ->
-                                        onUpdateEnhancementOptions(selectedPageIndex, opts.copy(contrast = value))
+                                        onUpdateEnhancementOptions(
+                                            selectedPageIndex,
+                                            opts.copy(contrast = value)
+                                        )
                                     },
-                                    valueRange = -1f..1f
                                 )
                             }
                         }
@@ -404,7 +421,8 @@ fun ScannerEditView(
                                     .clickable { onSelectPage(index) }
                             ) {
                                 val thumbBitmap = thumbnails[page.id] ?: page.originalBitmap
-                                val thumbImageBitmap = remember(thumbBitmap) { thumbBitmap.asImageBitmap() }
+                                val thumbImageBitmap =
+                                    remember(thumbBitmap) { thumbBitmap.asImageBitmap() }
                                 Image(
                                     bitmap = thumbImageBitmap,
                                     contentDescription = "Page ${index + 1}",
@@ -438,7 +456,6 @@ fun ScannerEditView(
 
     if (showExportDialog) {
         ExportPdfDialog(
-            defaultName = "Scanned_Document",
             pageCount = pages.size,
             onDismiss = { showExportDialog = false },
             onConfirm = { fileName, options ->
@@ -451,7 +468,6 @@ fun ScannerEditView(
 
 @Composable
 private fun ExportPdfDialog(
-    defaultName: String,
     pageCount: Int,
     onDismiss: () -> Unit,
     onConfirm: (String, PdfExportOptions) -> Unit
@@ -463,8 +479,8 @@ private fun ExportPdfDialog(
     var fileName by remember {
         mutableStateOf(
             TextFieldValue(
-                text = defaultName,
-                selection = TextRange(defaultName.length)
+                text = "Scanned_Document",
+                selection = TextRange("Scanned_Document".length)
             )
         )
     }

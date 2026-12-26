@@ -17,7 +17,7 @@ class OoxmlAndConverterCoreTest {
     private fun writeZip(name: String, entries: Map<String, String>): File {
         val file = tempFolder.newFile(name)
         ZipOutputStream(file.outputStream()).use { zos ->
-            entries.forEach { (path, content) ->
+            entries.forEach { [path, content] ->
                 zos.putNextEntry(ZipEntry(path))
                 zos.write(content.toByteArray(Charsets.UTF_8))
                 zos.closeEntry()

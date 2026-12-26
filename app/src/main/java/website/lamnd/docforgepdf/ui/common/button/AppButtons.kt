@@ -8,8 +8,6 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -48,28 +46,6 @@ fun AppPrimaryButton(
 }
 
 @Composable
-fun AppOutlinedButton(
-    onClick: () -> Unit,
-    text: String,
-    modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
-    enabled: Boolean = true
-) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        if (icon != null) {
-            Icon(imageVector = icon, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
-        }
-        Text(text = text, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
 fun AppPickerButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
@@ -84,24 +60,4 @@ fun AppPickerButton(
         icon = icon,
         containerColor = containerColor
     )
-}
-
-@Composable
-fun AppIconButton(
-    onClick: () -> Unit,
-    icon: ImageVector,
-    contentDescription: String?,
-    modifier: Modifier = Modifier,
-    tint: Color = Color.Unspecified
-) {
-    IconButton(
-        onClick = onClick,
-        modifier = modifier
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint
-        )
-    }
 }

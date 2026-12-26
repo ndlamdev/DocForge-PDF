@@ -72,7 +72,7 @@ object QuadGeometry {
         if (!isConvex(quad)) return false
 
         val area = quadArea(quad)
-        if (area < minAreaRatio || area > maxAreaRatio) return false
+        if (area !in minAreaRatio..maxAreaRatio) return false
 
         val topW = distance(quad.topLeft, quad.topRight)
         val botW = distance(quad.bottomLeft, quad.bottomRight)

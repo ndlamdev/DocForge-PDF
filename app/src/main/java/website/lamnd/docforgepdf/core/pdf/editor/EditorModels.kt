@@ -337,10 +337,6 @@ class EditorHistoryManager(private val maxHistoryPerPage: Int = 60) {
 
     fun canRedo(pageIndex: Int): Boolean = histories[pageIndex]?.redoStack?.isNotEmpty() == true
 
-    fun clearPage(pageIndex: Int) {
-        histories.remove(pageIndex)
-    }
-
     fun clearAll() {
         histories.clear()
     }

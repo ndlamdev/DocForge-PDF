@@ -204,7 +204,7 @@ fun ConverterSourceItemCard(
 
 @Composable
 private fun FormatBadgeBox(format: SupportedFileFormat) {
-    val (label, tint) = when (format) {
+    val [label, tint] = when (format) {
         SupportedFileFormat.DOCX -> "DOCX" to Color(0xFF2563EB)
         SupportedFileFormat.XLSX -> "XLSX" to Color(0xFF16A34A)
         SupportedFileFormat.PPTX -> "PPTX" to Color(0xFFEA580C)
@@ -488,7 +488,7 @@ fun ConversionReportDialog(
     onDone: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val (bannerColor, bannerIcon, bannerTitle) = when (report.overallFidelity) {
+    val [bannerColor, bannerIcon, bannerTitle] = when (report.overallFidelity) {
         ConversionFidelityLevel.HIGH -> Triple(
             HighFidelityColor,
             Icons.Rounded.CheckCircle,
@@ -676,7 +676,7 @@ fun ConverterErrorDialog(
 
 @Composable
 private fun IssueRow(issue: ConversionIssue) {
-    val (icon, tint) = when (issue.severity) {
+    val [icon, tint] = when (issue.severity) {
         IssueSeverity.ERROR -> Icons.Rounded.ErrorOutline to DegradedErrorColor
         IssueSeverity.WARNING -> Icons.Rounded.WarningAmber to DriftWarningColor
         IssueSeverity.INFO -> Icons.Rounded.Info to FeatureTheme.Converter.primary

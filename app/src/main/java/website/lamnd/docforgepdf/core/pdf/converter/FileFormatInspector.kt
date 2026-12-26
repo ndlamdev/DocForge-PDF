@@ -56,7 +56,7 @@ object FileFormatInspector {
             return rejected(
                 code = ConversionIssueCode.FILE_TOO_LARGE,
                 title = "Tệp vượt quá giới hạn",
-                detail = "Dung lượng vượt quá ${maxMb} MB. Vui lòng nén hoặc chia nhỏ tệp trước khi chuyển đổi.",
+                detail = "Dung lượng vượt quá $maxMb MB. Vui lòng nén hoặc chia nhỏ tệp trước khi chuyển đổi.",
                 fileName = displayName,
                 fileSize = size
             )
@@ -77,15 +77,15 @@ object FileFormatInspector {
         }
 
         if (startsWith(header, OLE2_MAGIC)) {
-            return when {
-                ext in OOXML_EXTS -> rejected(
+            return when (ext) {
+                in OOXML_EXTS -> rejected(
                     code = ConversionIssueCode.ENCRYPTED_DOCUMENT,
                     title = "Tài liệu có mật khẩu / mã hóa",
                     detail = "Tệp .$ext này đang được bảo vệ bằng mật khẩu (dạng OLE2). Vui lòng gỡ mật khẩu rồi thử lại.",
                     fileName = displayName,
                     fileSize = size
                 )
-                ext in LEGACY_OFFICE_EXTS -> rejected(
+                in LEGACY_OFFICE_EXTS -> rejected(
                     code = ConversionIssueCode.UNSUPPORTED_LEGACY_OFFICE,
                     title = "Định dạng Office cũ (.$ext) chưa được hỗ trợ",
                     detail = "Ứng dụng chỉ hỗ trợ chuẩn OOXML (.docx, .xlsx, .pptx). Vui lòng mở bằng Office/Google Docs và lưu lại sang định dạng mới.",
@@ -125,7 +125,7 @@ object FileFormatInspector {
                     fileSize = size
                 )
             }
-            val (expectation, warnings, mime) = when (textFormat) {
+            val [expectation, warnings, mime] = when (textFormat) {
                 SupportedFileFormat.PLAIN_TEXT -> Triple(FidelityExpectation.EXACT_OR_HIGH, emptyList(), "text/plain")
                 SupportedFileFormat.MARKDOWN -> Triple(
                     FidelityExpectation.BEST_EFFORT_WITH_WARNINGS,
@@ -193,7 +193,7 @@ object FileFormatInspector {
     private fun inspectZipContainer(file: File, displayName: String, size: Long): PreflightResult {
         return try {
             ZipFile(file).use { zip ->
-                val (format, mime, detail) = when {
+                val [format, mime, detail] = when {
                     zip.getEntry("word/document.xml") != null -> Triple(
                         SupportedFileFormat.DOCX,
                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -371,8 +371,7 @@ object FileFormatInspector {
             (bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) ||
                 (bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte())
             )
-        if (hasUtf16Bom) return false
-        return bytes.any { it == 0.toByte() }
+        return !hasUtf16Bom && bytes.any { it == 0.toByte() }
     }
 
     private fun isZipHeader(header: ByteArray): Boolean =

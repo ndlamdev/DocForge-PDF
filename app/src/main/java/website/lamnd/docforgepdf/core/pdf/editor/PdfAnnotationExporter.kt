@@ -199,7 +199,7 @@ object PdfAnnotationExporter {
         imageCache: MutableMap<String, Bitmap>
     ) {
         val box = AnnotationGeometry.boundingBox(ann)
-        val (cx, cy) = PdfCoordinateMapper.normalizedToVisualPdf(box.center, vw, vh)
+        val [cx, cy] = PdfCoordinateMapper.normalizedToVisualPdf(box.center, vw, vh)
 
         cs.saveGraphicsState()
         if (abs(ann.rotationDegrees) >= 0.01f) {
@@ -270,9 +270,9 @@ object PdfAnnotationExporter {
 
         if (ann.points.size == 1) {
             setFillColor(cs, ann.colorArgb)
-            val (px, py) = PdfCoordinateMapper.normalizedToVisualPdf(ann.points[0], vw, vh)
+            val [px, py] = PdfCoordinateMapper.normalizedToVisualPdf(ann.points[0], vw, vh)
             val r = w * 0.5f
-            val (start, segs) = AnnotationGeometry.computeOvalCubicSegments(px - r, py - r, px + r, py + r)
+            val [start, segs] = AnnotationGeometry.computeOvalCubicSegments(px - r, py - r, px + r, py + r)
             cs.moveTo(start.first, start.second)
             segs.forEach { cs.curveTo(it.c1x, it.c1y, it.c2x, it.c2y, it.ex, it.ey) }
             cs.fill()
@@ -280,8 +280,8 @@ object PdfAnnotationExporter {
         }
 
         if (ann.straightLine) {
-            val (sx, sy) = PdfCoordinateMapper.normalizedToVisualPdf(ann.points.first(), vw, vh)
-            val (ex, ey) = PdfCoordinateMapper.normalizedToVisualPdf(ann.points.last(), vw, vh)
+            val [sx, sy] = PdfCoordinateMapper.normalizedToVisualPdf(ann.points.first(), vw, vh)
+            val [ex, ey] = PdfCoordinateMapper.normalizedToVisualPdf(ann.points.last(), vw, vh)
             cs.moveTo(sx, sy)
             cs.lineTo(ex, ey)
             cs.stroke()
@@ -326,8 +326,8 @@ object PdfAnnotationExporter {
         vh: Float,
         ann: PdfAnnotation.Shape
     ) {
-        val (sx, sy) = PdfCoordinateMapper.normalizedToVisualPdf(ann.start, vw, vh)
-        val (ex, ey) = PdfCoordinateMapper.normalizedToVisualPdf(ann.end, vw, vh)
+        val [sx, sy] = PdfCoordinateMapper.normalizedToVisualPdf(ann.start, vw, vh)
+        val [ex, ey] = PdfCoordinateMapper.normalizedToVisualPdf(ann.end, vw, vh)
         val left = min(sx, ex)
         val bottom = min(sy, ey)
         val right = max(sx, ex)
@@ -363,13 +363,13 @@ object PdfAnnotationExporter {
                 cs.stroke()
                 if (headLen > 0.5f) {
                     cs.setLineDashPattern(floatArrayOf(), 0f)
-                    val (l1, r1) = AnnotationGeometry.computeArrowWings(sx, sy, ex, ey, headLen)
+                    val [l1, r1] = AnnotationGeometry.computeArrowWings(sx, sy, ex, ey, headLen)
                     cs.moveTo(ex, ey)
                     cs.lineTo(l1.first, l1.second)
                     cs.moveTo(ex, ey)
                     cs.lineTo(r1.first, r1.second)
                     if (ann.shapeType == ShapeType.DOUBLE_ARROW) {
-                        val (l2, r2) = AnnotationGeometry.computeArrowWings(ex, ey, sx, sy, headLen)
+                        val [l2, r2] = AnnotationGeometry.computeArrowWings(ex, ey, sx, sy, headLen)
                         cs.moveTo(sx, sy)
                         cs.lineTo(l2.first, l2.second)
                         cs.moveTo(sx, sy)
@@ -390,7 +390,7 @@ object PdfAnnotationExporter {
             }
 
             ShapeType.OVAL -> {
-                val (start, segs) = AnnotationGeometry.computeOvalCubicSegments(left, bottom, right, top)
+                val [start, segs] = AnnotationGeometry.computeOvalCubicSegments(left, bottom, right, top)
                 cs.moveTo(start.first, start.second)
                 segs.forEach { cs.curveTo(it.c1x, it.c1y, it.c2x, it.c2y, it.ex, it.ey) }
                 cs.closePath()
@@ -502,7 +502,7 @@ object PdfAnnotationExporter {
 
         setFillColor(cs, ann.colorArgb)
         cs.setFont(font, fontSizePt)
-        for ((i, line) in lines.withIndex()) {
+        for ([i, line] in lines.withIndex()) {
             if (line.isEmpty()) continue
             val lineW = font.getStringWidth(line) / 1000f * fontSizePt
             val tx = when (ann.align) {
@@ -559,7 +559,7 @@ object PdfAnnotationExporter {
                 val px = left + stroke[0].x * bw
                 val py = top - stroke[0].y * bh
                 val r = w * 0.5f
-                val (start, segs) = AnnotationGeometry.computeOvalCubicSegments(px - r, py - r, px + r, py + r)
+                val [start, segs] = AnnotationGeometry.computeOvalCubicSegments(px - r, py - r, px + r, py + r)
                 cs.moveTo(start.first, start.second)
                 segs.forEach { cs.curveTo(it.c1x, it.c1y, it.c2x, it.c2y, it.ex, it.ey) }
                 cs.fill()

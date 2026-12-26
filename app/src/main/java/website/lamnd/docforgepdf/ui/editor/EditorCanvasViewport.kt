@@ -94,7 +94,6 @@ fun EditorCanvasViewport(
     onRequestNewText: (NormalizedPoint) -> Unit,
     onRequestEditText: (PdfAnnotation.Text) -> Unit,
     onSelectAt: (NormalizedPoint, Float) -> PdfAnnotation?,
-    onClearSelection: () -> Unit,
     onBeginTransform: () -> Unit,
     onUpdateSelectedLive: (PdfAnnotation) -> Unit,
     onCommitTransform: () -> Unit,
@@ -156,7 +155,6 @@ fun EditorCanvasViewport(
                     val downTimeMs = System.currentTimeMillis()
                     val vpCenter = Offset(viewportSize.width * 0.5f, viewportSize.height * 0.5f)
                     val startZoom = latestZoom
-                    val startPan = latestPan
                     val pRect = latestPageRect
                     val state = latestUiState
                     val aspect = state.currentPageAspectRatio
@@ -173,14 +171,13 @@ fun EditorCanvasViewport(
                         initialNorm.x in -0.05f..1.05f &&
                         initialNorm.y in -0.05f..1.05f
 
-                    var activeTool = state.activeTool
+                    val activeTool = state.activeTool
                     var isMultiTouch = false
                     var movedTotal = 0f
                     var activeHandle = SelectionHandle.NONE
                     var transformOriginAnn: PdfAnnotation? = null
                     var transformStartBox: NormalizedRect? = null
                     var transformStartAngle = 0f
-                    var transformStartNorm = initialNorm
                     var isPanningSingleFinger = false
 
                     val localStroke = mutableListOf<NormalizedPoint>()
@@ -339,8 +336,8 @@ fun EditorCanvasViewport(
                             }
 
                             activeTool == EditorTool.SELECT && transformOriginAnn != null && transformStartBox != null -> {
-                                val dx = curNorm.x - transformStartNorm.x
-                                val dy = curNorm.y - transformStartNorm.y
+                                val dx = curNorm.x - initialNorm.x
+                                val dy = curNorm.y - initialNorm.y
                                 val base = transformOriginAnn
                                 val box = transformStartBox
                                 val updated = when (activeHandle) {
@@ -761,7 +758,7 @@ private fun computeFitPageRect(viewport: IntSize, aspectRatio: Float, padPx: Flo
     val availH = (viewport.height - padPx * 2f).coerceAtLeast(10f)
     val safeAspect = aspectRatio.coerceIn(0.2f, 5f)
 
-    val (w, h) = if (availW / availH > safeAspect) {
+    val [w, h] = if (availW / availH > safeAspect) {
         (availH * safeAspect) to availH
     } else {
         availW to (availW / safeAspect)

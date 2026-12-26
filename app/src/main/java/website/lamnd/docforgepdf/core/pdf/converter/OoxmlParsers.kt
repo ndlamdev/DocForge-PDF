@@ -615,16 +615,16 @@ class XlsxParser : DocumentParser {
                             val fEl = cellEl.firstChildByLocal("f")
                             val vEl = cellEl.firstChildByLocal("v")
 
-                            val valueText = when {
-                                type == "s" -> {
+                            val valueText = when (type) {
+                                "s" -> {
                                     val idx = vEl?.textContent?.trim()?.toIntOrNull()
                                     if (idx != null && idx in sharedStrings.indices) sharedStrings[idx] else ""
                                 }
-                                type == "inlineStr" -> {
+                                "inlineStr" -> {
                                     cellEl.firstChildByLocal("is")?.descendantsByLocal("t")
                                         ?.joinToString("") { it.textContent.orEmpty() }.orEmpty()
                                 }
-                                type == "b" -> if (vEl?.textContent?.trim() == "1") "TRUE" else "FALSE"
+                                "b" -> if (vEl?.textContent?.trim() == "1") "TRUE" else "FALSE"
                                 else -> vEl?.textContent.orEmpty()
                             }
 
@@ -931,7 +931,7 @@ class PptxParser : DocumentParser {
                     if (fallbackTextShapes.isNotEmpty()) {
                         val count = fallbackTextShapes.size
                         fallbackTextShapes.forEachIndexed { shapeIdx, paras ->
-                            val (topRatio, heightRatio) = when {
+                            val [topRatio, heightRatio] = when {
                                 count == 1 -> 0.06f to 0.80f
                                 shapeIdx == 0 -> 0.06f to 0.18f
                                 else -> {

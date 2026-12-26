@@ -134,7 +134,7 @@ class SplitViewModel : ViewModel() {
 
         viewModelScope.launch {
             _exportState.update { SplitExportState.Split }
-            val (folder, files) = PdfSplitMergeEngine.splitPdfByCutPoints(
+            val [folder, files] = PdfSplitMergeEngine.splitPdfByCutPoints(
                 state.selectedFile,
                 state.cutAfterPages,
                 outputName
@@ -243,7 +243,6 @@ class SplitViewModel : ViewModel() {
     }
 
     override fun onCleared() {
-        super.onCleared()
         loadJob?.cancel()
         session?.close()
         session = null

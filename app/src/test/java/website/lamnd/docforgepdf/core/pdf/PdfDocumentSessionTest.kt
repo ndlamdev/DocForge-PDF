@@ -16,7 +16,7 @@ class PdfDocumentSessionTest {
 
     @Test
     fun computeRenderSize_standardA4_preservesAspectRatio() {
-        val (w, h) = PdfDocumentSession.computeRenderSize(595, 842, 1200, defaultConfig)
+        val [w, h] = PdfDocumentSession.computeRenderSize(595, 842, 1200, defaultConfig)
         assertEquals(1200, w)
         assertEquals(1698, h)
         assertTrue(w.toLong() * h.toLong() <= defaultConfig.maxRenderPixels)
@@ -24,14 +24,14 @@ class PdfDocumentSessionTest {
 
     @Test
     fun computeRenderSize_landscape_capsWidth() {
-        val (w, h) = PdfDocumentSession.computeRenderSize(842, 595, 1200, defaultConfig)
+        val [w, h] = PdfDocumentSession.computeRenderSize(842, 595, 1200, defaultConfig)
         assertEquals(1200, w)
         assertEquals(848, h)
     }
 
     @Test
     fun computeRenderSize_giantBanner_clampsDimensionAndPixels() {
-        val (w, h) = PdfDocumentSession.computeRenderSize(10_000, 10_000, 5000, defaultConfig)
+        val [w, h] = PdfDocumentSession.computeRenderSize(10_000, 10_000, 5000, defaultConfig)
         assertTrue(w <= defaultConfig.maxRenderDimensionPx)
         assertTrue(h <= defaultConfig.maxRenderDimensionPx)
         assertTrue(w.toLong() * h.toLong() <= defaultConfig.maxRenderPixels)
@@ -40,14 +40,14 @@ class PdfDocumentSessionTest {
             maxRenderDimensionPx = 4000,
             maxRenderPixels = 4_000_000
         )
-        val (pw, ph) = PdfDocumentSession.computeRenderSize(10_000, 10_000, 4000, strictPixelConfig)
+        val [pw, ph] = PdfDocumentSession.computeRenderSize(10_000, 10_000, 4000, strictPixelConfig)
         assertTrue(pw <= 2000 && ph <= 2000)
         assertTrue(pw.toLong() * ph.toLong() <= strictPixelConfig.maxRenderPixels)
     }
 
     @Test
     fun computeRenderSize_zeroOrNegativeSource_returnsSafePositiveSize() {
-        val (w, h) = PdfDocumentSession.computeRenderSize(0, -10, 500, defaultConfig)
+        val [w, h] = PdfDocumentSession.computeRenderSize(0, -10, 500, defaultConfig)
         assertTrue(w >= 1)
         assertTrue(h >= 1)
     }
@@ -57,8 +57,8 @@ class PdfDocumentSessionTest {
         assertEquals(listOf(6, 4, 7, 3), PdfDocumentSession.computePrefetchIndices(5, 2, 10))
         assertEquals(listOf(1, 2), PdfDocumentSession.computePrefetchIndices(0, 2, 10))
         assertEquals(listOf(8, 7), PdfDocumentSession.computePrefetchIndices(9, 2, 10))
-        assertEquals(emptyList<Int>(), PdfDocumentSession.computePrefetchIndices(0, 2, 1))
-        assertEquals(emptyList<Int>(), PdfDocumentSession.computePrefetchIndices(5, 0, 10))
+        assertEquals(PdfDocumentSession.computePrefetchIndices(0, 2, 1), emptyList<Int>())
+        assertEquals(PdfDocumentSession.computePrefetchIndices(5, 0, 10), emptyList<Int>())
     }
 
     @Test
@@ -100,8 +100,12 @@ class PdfDocumentSessionTest {
         val a4Portrait = 0.707f
         assertEquals(a4Portrait, PdfDocumentSession.effectiveAspectRatio(a4Portrait, 0), 0.001f)
         assertEquals(a4Portrait, PdfDocumentSession.effectiveAspectRatio(a4Portrait, 180), 0.001f)
-        assertEquals(1f / a4Portrait, PdfDocumentSession.effectiveAspectRatio(a4Portrait, 90), 0.001f)
-        assertEquals(1f / a4Portrait, PdfDocumentSession.effectiveAspectRatio(a4Portrait, 270), 0.001f)
+        assertEquals(
+            PdfDocumentSession.effectiveAspectRatio(a4Portrait, 90),
+            1f / a4Portrait, 0.001f)
+        assertEquals(
+            PdfDocumentSession.effectiveAspectRatio(a4Portrait, 270),
+            1f / a4Portrait, 0.001f)
         assertEquals(0.707f, PdfDocumentSession.effectiveAspectRatio(0f, 0), 0.001f)
         assertEquals(0.707f, PdfDocumentSession.effectiveAspectRatio(-1.5f, 0), 0.001f)
         assertEquals(0.707f, PdfDocumentSession.effectiveAspectRatio(Float.NaN, 0), 0.001f)
@@ -110,7 +114,7 @@ class PdfDocumentSessionTest {
     @Test
     fun computeRegionRenderSize_respectsAspectAndClampsLimits() {
         // Square 0.5x0.5 region on a square page requested at 1080x1080
-        val (sw, sh) = PdfDocumentSession.computeRegionRenderSize(
+        val [sw, sh] = PdfDocumentSession.computeRegionRenderSize(
             regionWidthRatio = 0.5f,
             regionHeightRatio = 0.5f,
             effectivePageAspectRatio = 1.0f,
@@ -121,7 +125,7 @@ class PdfDocumentSessionTest {
         assertEquals(1080, sh)
 
         // Clamp maxDimensionPx & maxPixels on huge request
-        val (cw, ch) = PdfDocumentSession.computeRegionRenderSize(
+        val [cw, ch] = PdfDocumentSession.computeRegionRenderSize(
             regionWidthRatio = 1.0f,
             regionHeightRatio = 1.0f,
             effectivePageAspectRatio = 1.0f,
@@ -134,7 +138,7 @@ class PdfDocumentSessionTest {
         assertTrue(cw.toLong() * ch.toLong() <= 4_000_000L)
 
         // Landscape region fits width cleanly
-        val (lw, lh) = PdfDocumentSession.computeRegionRenderSize(
+        val [lw, lh] = PdfDocumentSession.computeRegionRenderSize(
             regionWidthRatio = 0.5f,
             regionHeightRatio = 0.5f,
             effectivePageAspectRatio = 2.0f,

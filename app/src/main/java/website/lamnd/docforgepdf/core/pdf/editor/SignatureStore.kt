@@ -60,23 +60,23 @@ object SignatureStore {
 
     private fun persist(context: Context, list: List<SavedSignature>) {
         val array = JSONArray()
-        for (sig in list) {
+        for ((id, name, strokes, aspectRatio, defaultColorArgb, createdAt) in list) {
             val strokesJson = JSONArray()
-            for (stroke in sig.strokes) {
+            for (stroke in strokes) {
                 val sArr = JSONArray()
-                for (p in stroke) {
-                    sArr.put(JSONArray().put(p.x.toDouble()).put(p.y.toDouble()))
+                for ((x, y) in stroke) {
+                    sArr.put(JSONArray().put(x.toDouble()).put(y.toDouble()))
                 }
                 strokesJson.put(sArr)
             }
             array.put(
                 JSONObject()
-                    .put("id", sig.id)
-                    .put("name", sig.name)
+                    .put("id", id)
+                    .put("name", name)
                     .put("strokes", strokesJson)
-                    .put("aspectRatio", sig.aspectRatio.toDouble())
-                    .put("defaultColorArgb", sig.defaultColorArgb)
-                    .put("createdAt", sig.createdAt)
+                    .put("aspectRatio", aspectRatio.toDouble())
+                    .put("defaultColorArgb", defaultColorArgb)
+                    .put("createdAt", createdAt)
             )
         }
         storeFile(context).writeText(array.toString())

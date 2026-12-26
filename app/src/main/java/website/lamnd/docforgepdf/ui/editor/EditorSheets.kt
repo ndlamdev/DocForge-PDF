@@ -1,7 +1,6 @@
 package website.lamnd.docforgepdf.ui.editor
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -43,7 +41,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -59,9 +56,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,7 +71,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -85,8 +81,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.lazy.grid.items
-import website.lamnd.docforgepdf.ui.common.component.LazyPdfPageImage
 import website.lamnd.docforgepdf.core.pdf.editor.ExportConfig
 import website.lamnd.docforgepdf.core.pdf.editor.ExportMode
 import website.lamnd.docforgepdf.core.pdf.editor.NormalizedPoint
@@ -96,6 +90,7 @@ import website.lamnd.docforgepdf.core.pdf.editor.SavedSignature
 import website.lamnd.docforgepdf.core.pdf.editor.StampPreset
 import website.lamnd.docforgepdf.core.pdf.editor.TextAlignMode
 import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
+import website.lamnd.docforgepdf.ui.common.component.LazyPdfPageImage
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -119,11 +114,15 @@ fun TextAnnotationSheet(
 ) {
     var text by remember(editingAnnotation) { mutableStateOf(editingAnnotation?.text ?: "") }
     var colorArgb by remember(editingAnnotation) { mutableIntStateOf(editingAnnotation?.colorArgb ?: defaultColorArgb) }
-    var fontSizeRatio by remember(editingAnnotation) { mutableFloatStateOf(editingAnnotation?.fontSizeRatio ?: defaultFontSizeRatio) }
     var bgColorArgb by remember(editingAnnotation) { mutableStateOf(editingAnnotation?.backgroundColorArgb ?: defaultBgColorArgb) }
     var isBold by remember(editingAnnotation) { mutableStateOf(editingAnnotation?.isBold ?: defaultBold) }
     var isItalic by remember(editingAnnotation) { mutableStateOf(editingAnnotation?.isItalic ?: defaultItalic) }
     var align by remember(editingAnnotation) { mutableStateOf(editingAnnotation?.align ?: defaultAlign) }
+    val fontSizeSliderState = rememberSliderState(
+        value = editingAnnotation?.fontSizeRatio ?: defaultFontSizeRatio,
+        steps = 1,
+        trackRange = 0.016f..0.09f
+    )
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -209,7 +208,7 @@ fun TextAnnotationSheet(
                     null to "Không nền",
                     0xFFFFFFFF.toInt() to "Nền trắng",
                     0xFFFFF59D.toInt() to "Ghi chú vàng"
-                ).forEach { (bg, label) ->
+                ).forEach { [bg, label] ->
                     FilterChip(
                         selected = bgColorArgb == bg,
                         onClick = { bgColorArgb = bg },
@@ -222,12 +221,11 @@ fun TextAnnotationSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Cỡ chữ", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(60.dp))
                 Slider(
-                    value = fontSizeRatio,
-                    onValueChange = { fontSizeRatio = it },
-                    valueRange = 0.016f..0.09f,
+                    state = fontSizeSliderState,
+                    onValueChange = { fontSizeSliderState.value = it },
                     modifier = Modifier.weight(1f)
                 )
-                Text("${(fontSizeRatio * 595).roundToInt()} pt", style = MaterialTheme.typography.labelSmall)
+                Text("${(fontSizeSliderState.value * 595).roundToInt()} pt", style = MaterialTheme.typography.labelSmall)
             }
 
             // Live preview box
@@ -243,7 +241,7 @@ fun TextAnnotationSheet(
                     color = Color(colorArgb),
                     fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
                     fontStyle = if (isItalic) FontStyle.Italic else FontStyle.Normal,
-                    fontSize = (fontSizeRatio * 520f).coerceIn(12f, 28f).sp,
+                    fontSize = (fontSizeSliderState.value * 520f).coerceIn(12f, 28f).sp,
                     textAlign = when (align) {
                         TextAlignMode.LEFT -> TextAlign.Start
                         TextAlignMode.CENTER -> TextAlign.Center
@@ -264,8 +262,8 @@ fun TextAnnotationSheet(
                     onClick = {
                         val lineCount = text.lines().size.coerceAtLeast(1)
                         val longest = text.lines().maxOfOrNull { it.length } ?: 10
-                        val estW = (longest * fontSizeRatio * 0.62f + 0.04f).coerceIn(0.18f, 0.78f)
-                        val estH = (lineCount * fontSizeRatio * 1.48f + 0.025f).coerceIn(0.055f, 0.55f)
+                        val estW = (longest * fontSizeSliderState.value * 0.62f + 0.04f).coerceIn(0.18f, 0.78f)
+                        val estH = (lineCount * fontSizeSliderState.value * 1.48f + 0.025f).coerceIn(0.055f, 0.55f)
                         val bounds = editingAnnotation?.bounds ?: NormalizedRect(
                             left = anchorPoint.x.coerceIn(0.02f, 1f - estW),
                             top = anchorPoint.y.coerceIn(0.02f, 1f - estH),
@@ -275,7 +273,7 @@ fun TextAnnotationSheet(
                         val result = editingAnnotation?.copy(
                             text = text.trimEnd(),
                             colorArgb = colorArgb,
-                            fontSizeRatio = fontSizeRatio,
+                            fontSizeRatio = fontSizeSliderState.value,
                             backgroundColorArgb = bgColorArgb,
                             isBold = isBold,
                             isItalic = isItalic,
@@ -283,7 +281,7 @@ fun TextAnnotationSheet(
                         ) ?: PdfAnnotation.Text(
                             text = text.trimEnd(),
                             bounds = bounds,
-                            fontSizeRatio = fontSizeRatio,
+                            fontSizeRatio = fontSizeSliderState.value,
                             colorArgb = colorArgb,
                             backgroundColorArgb = bgColorArgb,
                             isBold = isBold,
@@ -687,9 +685,8 @@ fun ExportPdfDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (isExporting) {
-                    val p = exportState as EditorExportState.Exporting
-                    Text("Đang xuất trang ${p.currentPage} / ${p.totalPages}...")
-                    val progress = if (p.totalPages > 0) p.currentPage.toFloat() / p.totalPages else 0f
+                    Text("Đang xuất trang ${exportState.currentPage} / ${exportState.totalPages}...")
+                    val progress = if (exportState.totalPages > 0) exportState.currentPage.toFloat() / exportState.totalPages else 0f
                     LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                 } else {
                     OutlinedTextField(

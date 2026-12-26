@@ -19,6 +19,9 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import androidx.core.graphics.withClip
+import androidx.core.graphics.withSave
+import androidx.core.graphics.withTranslation
 
 /**
  * Shared Skia Canvas renderer used for live preview, FLATTENED_SECURE export,
@@ -73,12 +76,11 @@ object SharedCanvasRenderer {
         bitmapResolver: (String) -> Bitmap?
     ) {
         if (annotations.isEmpty() || pageWidthPx <= 0f || pageHeightPx <= 0f) return
-        canvas.save()
-        canvas.clipRect(0f, 0f, pageWidthPx, pageHeightPx)
-        for (annotation in annotations) {
-            drawAnnotation(canvas, pageWidthPx, pageHeightPx, annotation, context, bitmapResolver)
+        canvas.withClip(0f, 0f, pageWidthPx, pageHeightPx) {
+            for (annotation in annotations) {
+                drawAnnotation(this, pageWidthPx, pageHeightPx, annotation, context, bitmapResolver)
+            }
         }
-        canvas.restore()
     }
 
     fun drawAnnotation(
@@ -93,21 +95,59 @@ object SharedCanvasRenderer {
         val cx = box.center.x * pageWidthPx
         val cy = box.center.y * pageHeightPx
 
-        canvas.save()
-        if (abs(annotation.rotationDegrees) >= 0.01f) {
-            canvas.rotate(annotation.rotationDegrees, cx, cy)
-        }
+        canvas.withSave {
+            if (abs(annotation.rotationDegrees) >= 0.01f) {
+                rotate(annotation.rotationDegrees, cx, cy)
+            }
 
-        when (annotation) {
-            is PdfAnnotation.Freehand -> drawFreehand(canvas, pageWidthPx, pageHeightPx, annotation)
-            is PdfAnnotation.Shape -> drawShape(canvas, pageWidthPx, pageHeightPx, annotation)
-            is PdfAnnotation.Text -> drawText(canvas, pageWidthPx, pageHeightPx, annotation, context)
-            is PdfAnnotation.Redaction -> drawRedaction(canvas, pageWidthPx, pageHeightPx, annotation)
-            is PdfAnnotation.Signature -> drawSignature(canvas, pageWidthPx, pageHeightPx, annotation)
-            is PdfAnnotation.Stamp -> drawStamp(canvas, pageWidthPx, pageHeightPx, annotation, context)
-            is PdfAnnotation.ImageOverlay -> drawImageOverlay(canvas, pageWidthPx, pageHeightPx, annotation, bitmapResolver)
+            when (annotation) {
+                is PdfAnnotation.Freehand -> drawFreehand(
+                    this,
+                    pageWidthPx,
+                    pageHeightPx,
+                    annotation
+                )
+
+                is PdfAnnotation.Shape -> drawShape(this, pageWidthPx, pageHeightPx, annotation)
+                is PdfAnnotation.Text -> drawText(
+                    this,
+                    pageWidthPx,
+                    pageHeightPx,
+                    annotation,
+                    context
+                )
+
+                is PdfAnnotation.Redaction -> drawRedaction(
+                    this,
+                    pageWidthPx,
+                    pageHeightPx,
+                    annotation
+                )
+
+                is PdfAnnotation.Signature -> drawSignature(
+                    this,
+                    pageWidthPx,
+                    pageHeightPx,
+                    annotation
+                )
+
+                is PdfAnnotation.Stamp -> drawStamp(
+                    this,
+                    pageWidthPx,
+                    pageHeightPx,
+                    annotation,
+                    context
+                )
+
+                is PdfAnnotation.ImageOverlay -> drawImageOverlay(
+                    this,
+                    pageWidthPx,
+                    pageHeightPx,
+                    annotation,
+                    bitmapResolver
+                )
+            }
         }
-        canvas.restore()
     }
 
     private fun applyAlpha(colorArgb: Int, opacity: Float): Int {
@@ -229,11 +269,11 @@ object SharedCanvasRenderer {
                 canvas.drawLine(sx, sy, ex, ey, strokePaint)
                 if (headLen > 1f) {
                     val arrowPaint = Paint(strokePaint).apply { pathEffect = null }
-                    val (l1, r1) = AnnotationGeometry.computeArrowWings(sx, sy, ex, ey, headLen)
+                    val [l1, r1] = AnnotationGeometry.computeArrowWings(sx, sy, ex, ey, headLen)
                     canvas.drawLine(ex, ey, l1.first, l1.second, arrowPaint)
                     canvas.drawLine(ex, ey, r1.first, r1.second, arrowPaint)
                     if (ann.shapeType == ShapeType.DOUBLE_ARROW) {
-                        val (l2, r2) = AnnotationGeometry.computeArrowWings(ex, ey, sx, sy, headLen)
+                        val [l2, r2] = AnnotationGeometry.computeArrowWings(ex, ey, sx, sy, headLen)
                         canvas.drawLine(sx, sy, l2.first, l2.second, arrowPaint)
                         canvas.drawLine(sx, sy, r2.first, r2.second, arrowPaint)
                     }
@@ -327,10 +367,9 @@ object SharedCanvasRenderer {
             .setIncludePad(false)
             .build()
 
-        canvas.save()
-        canvas.translate(left + pad, top + pad * 0.6f)
-        layout.draw(canvas)
-        canvas.restore()
+        canvas.withTranslation(left + pad, top + pad * 0.6f) {
+            layout.draw(this)
+        }
     }
 
     private fun drawRedaction(
@@ -487,8 +526,7 @@ object SharedCanvasRenderer {
         val canvas = Canvas(bmp)
         canvas.translate(-box.left * pageWidthPt * scale, -box.top * pageHeightPt * scale)
         // Draw without rotation because caller rotates the PDF graphics state.
-        val unrotated = AnnotationGeometry.rotateAnnotation(ann, 0f)
-        when (unrotated) {
+        when (val unrotated = AnnotationGeometry.rotateAnnotation(ann, 0f)) {
             is PdfAnnotation.Text -> drawText(canvas, pageWidthPt * scale, pageHeightPt * scale, unrotated, context)
             is PdfAnnotation.Stamp -> drawStamp(canvas, pageWidthPt * scale, pageHeightPt * scale, unrotated, context)
             else -> {}

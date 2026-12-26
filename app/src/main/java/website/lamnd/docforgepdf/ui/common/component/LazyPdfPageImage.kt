@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun LazyPdfPageImage(
+    modifier: Modifier = Modifier,
     sessionId: Long,
     pageIndex: Int,
     targetWidthPx: Int,
@@ -32,7 +33,6 @@ fun LazyPdfPageImage(
     contentDescription: String? = null,
     getCachedBitmap: (pageIndex: Int, targetWidthPx: Int) -> Bitmap?,
     loadBitmap: suspend (pageIndex: Int, targetWidthPx: Int) -> Bitmap?,
-    modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Fit,
     rotationDegrees: Float = 0f,
     renderKey: Any = Unit,

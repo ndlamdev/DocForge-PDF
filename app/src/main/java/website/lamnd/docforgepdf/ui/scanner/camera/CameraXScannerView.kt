@@ -51,7 +51,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -88,7 +87,7 @@ import com.google.accompanist.permissions.rememberPermissionState
 import website.lamnd.docforgepdf.core.image.QuadPoints
 import java.util.Locale
 
-@OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun CameraXScannerView(
     capturedPagesCount: Int,
@@ -173,7 +172,6 @@ fun CameraXScannerView(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CameraContent(
     capturedPagesCount: Int,

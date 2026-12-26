@@ -287,21 +287,20 @@ class OnnxDocAlignerDetector(
     ) {
         val inv255 = 1f / 255f
         val c0Offset = 0
-        val c1Offset = planeSize
         val c2Offset = planeSize * 2
 
         if (order == ColorOrder.RGB) {
             for (i in 0 until planeSize) {
                 val argb = pixels[i]
                 out[c0Offset + i] = ((argb shr 16) and 0xFF) * inv255
-                out[c1Offset + i] = ((argb shr 8) and 0xFF) * inv255
+                out[planeSize + i] = ((argb shr 8) and 0xFF) * inv255
                 out[c2Offset + i] = (argb and 0xFF) * inv255
             }
         } else {
             for (i in 0 until planeSize) {
                 val argb = pixels[i]
                 out[c0Offset + i] = (argb and 0xFF) * inv255
-                out[c1Offset + i] = ((argb shr 8) and 0xFF) * inv255
+                out[planeSize + i] = ((argb shr 8) and 0xFF) * inv255
                 out[c2Offset + i] = ((argb shr 16) and 0xFF) * inv255
             }
         }

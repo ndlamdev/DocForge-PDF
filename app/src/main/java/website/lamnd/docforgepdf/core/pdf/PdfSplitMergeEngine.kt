@@ -1,6 +1,5 @@
 package website.lamnd.docforgepdf.core.pdf
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor

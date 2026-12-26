@@ -15,8 +15,7 @@ object OpenCvInitializer {
     fun ensureInitialized(): Boolean {
         if (initialized) return true
         synchronized(this) {
-            if (initialized) return true
-            return try {
+            return initialized || try {
                 val ok = OpenCVLoader.initLocal()
                 initialized = ok
                 if (ok) {

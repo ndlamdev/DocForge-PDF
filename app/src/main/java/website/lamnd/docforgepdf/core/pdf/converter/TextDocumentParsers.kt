@@ -10,7 +10,7 @@ internal fun readTextWithBomDetection(file: File): DecodedText {
     val bytes = file.readBytes()
     if (bytes.isEmpty()) return DecodedText("", false)
 
-    val (charset, offset) = when {
+    val [charset, offset] = when {
         bytes.size >= 3 &&
             bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte() ->
             Charsets.UTF_8 to 3
@@ -179,7 +179,7 @@ class MarkdownParser : DocumentParser {
 
             headingRegex.matchEntire(trimmed)?.let { m ->
                 val level = m.groupValues[1].length.coerceIn(1, 6)
-                val (clean, htmlFound, extFound) = stripImagesAndHtml(m.groupValues[2])
+                val [clean, htmlFound, extFound] = stripImagesAndHtml(m.groupValues[2])
                 if (htmlFound) hasRawHtml = true
                 if (extFound) hasExternalResource = true
                 blocks.add(DocumentBlock.Heading(level, parseInlineSpans(clean)))
@@ -203,7 +203,7 @@ class MarkdownParser : DocumentParser {
 
             if (trimmed.startsWith(">")) {
                 val quoteText = trimmed.removePrefix(">").trim()
-                val (clean, htmlFound, extFound) = stripImagesAndHtml(quoteText)
+                val [clean, htmlFound, extFound] = stripImagesAndHtml(quoteText)
                 if (htmlFound) hasRawHtml = true
                 if (extFound) hasExternalResource = true
                 blocks.add(
@@ -219,7 +219,7 @@ class MarkdownParser : DocumentParser {
             }
 
             orderedListRegex.matchEntire(line)?.let { m ->
-                val (clean, htmlFound, extFound) = stripImagesAndHtml(m.groupValues[2])
+                val [clean, htmlFound, extFound] = stripImagesAndHtml(m.groupValues[2])
                 if (htmlFound) hasRawHtml = true
                 if (extFound) hasExternalResource = true
                 blocks.add(
@@ -235,7 +235,7 @@ class MarkdownParser : DocumentParser {
             }
 
             bulletListRegex.matchEntire(line)?.let { m ->
-                val (clean, htmlFound, extFound) = stripImagesAndHtml(m.groupValues[1])
+                val [clean, htmlFound, extFound] = stripImagesAndHtml(m.groupValues[1])
                 if (htmlFound) hasRawHtml = true
                 if (extFound) hasExternalResource = true
                 blocks.add(
@@ -250,7 +250,7 @@ class MarkdownParser : DocumentParser {
                 continue
             }
 
-            val (clean, htmlFound, extFound) = stripImagesAndHtml(trimmed)
+            val [clean, htmlFound, extFound] = stripImagesAndHtml(trimmed)
             if (htmlFound) hasRawHtml = true
             if (extFound) hasExternalResource = true
             if (clean.isNotBlank()) {
@@ -579,7 +579,7 @@ class SimpleHtmlParser : DocumentParser {
         var inTable = false
         var tableRows = mutableListOf<List<String>>()
         var currentRow = mutableListOf<String>()
-        var currentCell = StringBuilder()
+        val currentCell = StringBuilder()
         var inCell = false
 
         fun flushParagraph(spaceAfter: Float = 6f) {

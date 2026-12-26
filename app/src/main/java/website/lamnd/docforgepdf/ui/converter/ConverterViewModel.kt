@@ -85,7 +85,7 @@ class ConverterViewModel : ViewModel() {
         viewModelScope.launch {
             _uiState.update { it.copy(isInspectingFiles = true) }
             try {
-                val (accepted, rejected) = withContext(Dispatchers.IO) {
+                val [accepted, rejected] = withContext(Dispatchers.IO) {
                     val safManager = SafUriManager(appContext)
                     val stagingDir = File(appContext.cacheDir, "converter_staging").apply { mkdirs() }
                     val newItems = mutableListOf<ConverterItem>()
@@ -297,6 +297,5 @@ class ConverterViewModel : ViewModel() {
             copy
         }
         files.forEach { runCatching { it.delete() } }
-        super.onCleared()
     }
 }

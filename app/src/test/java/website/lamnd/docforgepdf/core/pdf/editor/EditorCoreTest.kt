@@ -25,7 +25,7 @@ class EditorCoreTest {
         assertEquals(ch, tr.visualHeight, 0.001f)
 
         val map = { nx: Float, ny: Float ->
-            val (vx, vy) = PdfCoordinateMapper.normalizedToVisualPdf(NormalizedPoint(nx, ny), tr.visualWidth, tr.visualHeight)
+            val [vx, vy] = PdfCoordinateMapper.normalizedToVisualPdf(NormalizedPoint(nx, ny), tr.visualWidth, tr.visualHeight)
             PdfCoordinateMapper.applyAffine(tr.matrixValues, vx, vy)
         }
         // Top-left visual (0,0) -> (cx, cy + ch)
@@ -49,7 +49,7 @@ class EditorCoreTest {
         assertEquals(ch, t90.visualWidth, 0.001f)
         assertEquals(cw, t90.visualHeight, 0.001f)
         val m90 = { nx: Float, ny: Float ->
-            val (vx, vy) = PdfCoordinateMapper.normalizedToVisualPdf(NormalizedPoint(nx, ny), t90.visualWidth, t90.visualHeight)
+            val [vx, vy] = PdfCoordinateMapper.normalizedToVisualPdf(NormalizedPoint(nx, ny), t90.visualWidth, t90.visualHeight)
             PdfCoordinateMapper.applyAffine(t90.matrixValues, vx, vy)
         }
         // Visual top-left (0,0) is PDF bottom-left rotated CW -> (cx, cy)
@@ -65,7 +65,7 @@ class EditorCoreTest {
         // 180°
         val t180 = PdfCoordinateMapper.computeVisualToPdfTransform(cx, cy, cw, ch, 180)
         val m180 = { nx: Float, ny: Float ->
-            val (vx, vy) = PdfCoordinateMapper.normalizedToVisualPdf(NormalizedPoint(nx, ny), t180.visualWidth, t180.visualHeight)
+            val [vx, vy] = PdfCoordinateMapper.normalizedToVisualPdf(NormalizedPoint(nx, ny), t180.visualWidth, t180.visualHeight)
             PdfCoordinateMapper.applyAffine(t180.matrixValues, vx, vy)
         }
         assertPairNear((cx + cw) to cy, m180(0f, 0f))
@@ -77,7 +77,7 @@ class EditorCoreTest {
         assertEquals(ch, t270.visualWidth, 0.001f)
         assertEquals(cw, t270.visualHeight, 0.001f)
         val m270 = { nx: Float, ny: Float ->
-            val (vx, vy) = PdfCoordinateMapper.normalizedToVisualPdf(NormalizedPoint(nx, ny), t270.visualWidth, t270.visualHeight)
+            val [vx, vy] = PdfCoordinateMapper.normalizedToVisualPdf(NormalizedPoint(nx, ny), t270.visualWidth, t270.visualHeight)
             PdfCoordinateMapper.applyAffine(t270.matrixValues, vx, vy)
         }
         assertPairNear((cx + cw) to (cy + ch), m270(0f, 0f))
@@ -107,7 +107,7 @@ class EditorCoreTest {
 
     @Test
     fun computeArrowWings_symmetricLengthAndAngle() {
-        val (l, r) = AnnotationGeometry.computeArrowWings(0f, 0f, 100f, 0f, headLength = 20f)
+        val [l, r] = AnnotationGeometry.computeArrowWings(0f, 0f, 100f, 0f, headLength = 20f)
         assertEquals(20f, hypot(l.first - 100f, l.second), 0.01f)
         assertEquals(20f, hypot(r.first - 100f, r.second), 0.01f)
         assertEquals(l.first, r.first, 0.01f)

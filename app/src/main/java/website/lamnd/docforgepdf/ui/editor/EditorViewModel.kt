@@ -42,6 +42,8 @@ import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import androidx.core.graphics.scale
+import kotlin.time.Duration.Companion.milliseconds
 
 data class EditorUiState(
     val sourceFile: File? = null,
@@ -158,10 +160,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                     file = resolved.file,
                     deleteFileOnClose = resolved.isOwnedTempFile
                 ).getOrElse { err ->
-                    val message = when {
-                        err is PdfLoadException && err.code == PdfErrorCode.PASSWORD_PROTECTED ->
+                    val message = when (err) {
+                        is PdfLoadException if err.code == PdfErrorCode.PASSWORD_PROTECTED ->
                             "Tệp PDF được bảo vệ bằng mật khẩu, không thể chỉnh sửa."
-                        err is PdfLoadException -> err.code.toVietnameseMessage()
+
+                        is PdfLoadException -> err.code.toVietnameseMessage()
                         else -> err.message ?: "Không thể đọc tệp PDF."
                     }
                     _uiState.update {
@@ -280,7 +283,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val targetWidth = min(2800, (1800f * (zoom / 1.8f)).roundToInt())
         zoomRenderJob?.cancel()
         zoomRenderJob = viewModelScope.launch {
-            delay(220)
+            delay(220.milliseconds)
             val bmp = session.renderPage(pageIndex, targetWidthPx = targetWidth) ?: return@launch
             _uiState.update { s ->
                 if (s.currentPageIndex == pageIndex) s.copy(currentPageBitmap = bmp) else s
@@ -477,10 +480,6 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         }
         _uiState.update { it.copy(selectedAnnotationId = hit?.id) }
         return hit
-    }
-
-    fun clearSelection() {
-        _uiState.update { it.copy(selectedAnnotationId = null) }
     }
 
     fun beginSelectionTransform() {
@@ -686,11 +685,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                     val maxDim = 1600
                     val scale = min(1f, maxDim.toFloat() / max(decoded.width, decoded.height))
                     val scaled = if (scale < 1f) {
-                        Bitmap.createScaledBitmap(
-                            decoded,
+                        decoded.scale(
                             (decoded.width * scale).roundToInt().coerceAtLeast(1),
-                            (decoded.height * scale).roundToInt().coerceAtLeast(1),
-                            true
+                            (decoded.height * scale).roundToInt().coerceAtLeast(1)
                         ).also { if (it !== decoded) decoded.recycle() }
                     } else {
                         decoded
@@ -702,7 +699,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                     Triple(outFile, scaled, scaled.width.toFloat() / scaled.height.coerceAtLeast(1))
                 } ?: return@launch
 
-                val (imgFile, bmp, imgAspect) = prepared
+                val [imgFile, bmp, imgAspect] = prepared
                 tempFiles.add(imgFile)
                 val pageAspect = _uiState.value.currentPageAspectRatio
                 val w = 0.36f
@@ -761,7 +758,6 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
-        super.onCleared()
         loadJob?.cancel()
         zoomRenderJob?.cancel()
         pdfSession?.close()

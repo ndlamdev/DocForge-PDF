@@ -20,6 +20,7 @@ import java.io.File
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import androidx.core.graphics.createBitmap
 
 data class SanitizedTextResult(
     val text: String,
@@ -106,7 +107,8 @@ object PdfTextSanitizer {
             var current = StringBuilder()
 
             for (word in words) {
-                val candidate = if (current.isEmpty()) word.trimStart() else current.toString() + word
+                val candidate =
+                    if (current.isEmpty()) word.trimStart() else current.toString() + word
                 if (measureWidth(candidate) <= safeMax) {
                     current = StringBuilder(candidate)
                 } else {
@@ -210,8 +212,20 @@ object PdfDocumentLayoutEngine {
         sourceFileName: String,
         options: ConversionOptions
     ): LayoutRenderResult = when (parsed) {
-        is ParsedDocument.FlowDocument -> renderFlowDocument(document, fonts, parsed, sourceFileName, options)
-        is ParsedDocument.SlideDeckDocument -> renderSlideDeck(document, fonts, parsed, sourceFileName)
+        is ParsedDocument.FlowDocument -> renderFlowDocument(
+            document,
+            fonts,
+            parsed,
+            sourceFileName,
+            options
+        )
+
+        is ParsedDocument.SlideDeckDocument -> renderSlideDeck(
+            document,
+            fonts,
+            parsed,
+            sourceFileName
+        )
     }
 
     private fun renderFlowDocument(
@@ -226,11 +240,10 @@ object PdfDocumentLayoutEngine {
         var wideTableNoted = false
         var clippedNoted = false
 
-        val (pageW, pageH) = resolveTextPageDimensions(options, parsed.preferredLandscape)
+        val [pageW, pageH] = resolveTextPageDimensions(options, parsed.preferredLandscape)
         val margin = max(options.margin.marginPoints, MIN_TEXT_MARGIN_PT)
         val contentW = (pageW - margin * 2).coerceAtLeast(100f)
         val topY = pageH - margin
-        val bottomY = margin
 
         var pagesAdded = 0
         var currentPage: PDPage? = null
@@ -256,7 +269,7 @@ object PdfDocumentLayoutEngine {
         }
 
         fun ensureSpace(neededPt: Float) {
-            if (currentPage == null || y - neededPt < bottomY) {
+            if (currentPage == null || y - neededPt < margin) {
                 openNewPage()
             }
         }
@@ -278,7 +291,11 @@ object PdfDocumentLayoutEngine {
             underline: Boolean = false
         ) {
             if (text.isEmpty()) return
-            stream.setNonStrokingColor((colorRgb shr 16) and 0xFF, (colorRgb shr 8) and 0xFF, colorRgb and 0xFF)
+            stream.setNonStrokingColor(
+                ((colorRgb shr 16) and 0xFF) / 255f,
+                ((colorRgb shr 8) and 0xFF) / 255f,
+                (colorRgb and 0xFF) / 255f
+            )
             stream.setFont(font, size)
             stream.beginText()
             stream.newLineAtOffset(x, baselineY)
@@ -286,7 +303,11 @@ object PdfDocumentLayoutEngine {
             stream.endText()
             if (underline) {
                 val w = fonts.measureWidth(font, size, text)
-                stream.setStrokingColor((colorRgb shr 16) and 0xFF, (colorRgb shr 8) and 0xFF, colorRgb and 0xFF)
+                stream.setStrokingColor(
+                    ((colorRgb shr 16) and 0xFF) / 255f,
+                    ((colorRgb shr 8) and 0xFF) / 255f,
+                    (colorRgb and 0xFF) / 255f
+                )
                 stream.setLineWidth(0.5f)
                 stream.moveTo(x, baselineY - 1.5f)
                 stream.lineTo(x + w, baselineY - 1.5f)
@@ -313,8 +334,8 @@ object PdfDocumentLayoutEngine {
             val firstStyle = spans.first()
             val hasUniformStyle = spans.all {
                 it.bold == firstStyle.bold && it.italic == firstStyle.italic &&
-                    it.underline == firstStyle.underline && it.colorRgb == firstStyle.colorRgb &&
-                    it.fontSizePt == firstStyle.fontSizePt
+                        it.underline == firstStyle.underline && it.colorRgb == firstStyle.colorRgb &&
+                        it.fontSizePt == firstStyle.fontSizePt
             }
             val availableW = (contentW - indentPt).coerceAtLeast(40f)
             val fontSize = (firstStyle.fontSizePt ?: baseSize).coerceIn(7f, 34f)
@@ -339,7 +360,7 @@ object PdfDocumentLayoutEngine {
                 val line = lines[lineIdx]
 
                 if (isQuote) {
-                    stream.setStrokingColor(156, 163, 175)
+                    stream.setStrokingColor(156 / 255f, 163 / 255f, 175 / 255f)
                     stream.setLineWidth(2f)
                     stream.moveTo(margin + 4f, y)
                     stream.lineTo(margin + 4f, y - lineHeight + 2f)
@@ -369,15 +390,32 @@ object PdfDocumentLayoutEngine {
                     // Single-line mixed inline runs (bold/italic/underline/color).
                     var cursorX = x
                     if (prefixSafe.isNotEmpty()) {
-                        drawTextLine(stream, fonts.regular, fontSize, prefixSafe, cursorX, baselineY, textColor)
+                        drawTextLine(
+                            stream,
+                            fonts.regular,
+                            fontSize,
+                            prefixSafe,
+                            cursorX,
+                            baselineY,
+                            textColor
+                        )
                         cursorX += fonts.measureWidth(fonts.regular, fontSize, prefixSafe)
                     }
-                    for (span in spans) {
-                        val sFont = fonts.pick(isHeading || span.bold, span.italic)
-                        val sSize = (span.fontSizePt ?: baseSize).coerceIn(7f, 34f)
-                        val sText = sanitize(span.text)
-                        val sColor = span.colorRgb ?: textColor
-                        drawTextLine(stream, sFont, sSize, sText, cursorX, baselineY, sColor, span.underline)
+                    for ((text, bold, italic, underline, _, _, fontSizePt, colorRgb) in spans) {
+                        val sFont = fonts.pick(bold, italic)
+                        val sSize = (fontSizePt ?: baseSize).coerceIn(7f, 34f)
+                        val sText = sanitize(text)
+                        val sColor = colorRgb ?: textColor
+                        drawTextLine(
+                            stream,
+                            sFont,
+                            sSize,
+                            sText,
+                            cursorX,
+                            baselineY,
+                            sColor,
+                            underline
+                        )
                         cursorX += fonts.measureWidth(sFont, sSize, sText)
                     }
                 }
@@ -420,7 +458,17 @@ object PdfDocumentLayoutEngine {
                 if (allCols > maxColsPerBand) {
                     val bandLabel = "Cột ${startCol + 1}–$endCol / $allCols"
                     ensureSpace(14f)
-                    cs?.let { drawTextLine(it, fonts.italic, 8f, sanitize(bandLabel), margin, y - 8f, 0x6B7280) }
+                    cs?.let {
+                        drawTextLine(
+                            it,
+                            fonts.italic,
+                            8f,
+                            sanitize(bandLabel),
+                            margin,
+                            y - 8f,
+                            0x6B7280
+                        )
+                    }
                     y -= 13f
                 }
 
@@ -428,20 +476,23 @@ object PdfDocumentLayoutEngine {
                     val rowFont = if (isHeader) fonts.bold else fonts.regular
                     val wrappedCells = (startCol until endCol).map { colIdx ->
                         val raw = cells.getOrNull(colIdx).orEmpty()
-                        PdfTextSanitizer.wrapText(sanitize(raw), (colW - cellPad * 2).coerceAtLeast(16f)) { s ->
+                        PdfTextSanitizer.wrapText(
+                            sanitize(raw),
+                            (colW - cellPad * 2).coerceAtLeast(16f)
+                        ) { s ->
                             fonts.measureWidth(rowFont, fontSize, s)
                         }
                     }
                     val maxLines = wrappedCells.maxOfOrNull { it.size }?.coerceAtLeast(1) ?: 1
                     val rowH = maxLines * lineHeight + cellPad * 2
-                    val maxAllowedRowH = (topY - bottomY) * 0.9f
+                    val maxAllowedRowH = (topY - margin) * 0.9f
                     val drawRowH = if (rowH > maxAllowedRowH) {
                         clippedNoted = true
                         maxAllowedRowH
                     } else {
                         rowH
                     }
-                    val willBreak = currentPage == null || y - drawRowH < bottomY
+                    val willBreak = currentPage == null || y - drawRowH < margin
                     if (willBreak) {
                         openNewPage()
                         if (!isHeader && table.hasHeaderRow) {
@@ -450,11 +501,11 @@ object PdfDocumentLayoutEngine {
                     }
                     val stream = cs ?: return
                     if (isHeader) {
-                        stream.setNonStrokingColor(229, 231, 235)
+                        stream.setNonStrokingColor(229 / 255f, 231 / 255f, 235 / 255f)
                         stream.addRect(margin, y - drawRowH, contentW, drawRowH)
                         stream.fill()
                     }
-                    stream.setStrokingColor(156, 163, 175)
+                    stream.setStrokingColor(156 / 255f, 163 / 255f, 175 / 255f)
                     stream.setLineWidth(0.5f)
                     stream.addRect(margin, y - drawRowH, contentW, drawRowH)
                     stream.stroke()
@@ -470,7 +521,15 @@ object PdfDocumentLayoutEngine {
                         var lineY = y - cellPad - fontSize
                         for (line in linesToDraw) {
                             if (lineY < y - drawRowH + 1f) break
-                            drawTextLine(stream, rowFont, fontSize, line, cellX + cellPad, lineY, 0x111827)
+                            drawTextLine(
+                                stream,
+                                rowFont,
+                                fontSize,
+                                line,
+                                cellX + cellPad,
+                                lineY,
+                                0x111827
+                            )
                             lineY -= lineHeight
                         }
                     }
@@ -500,7 +559,7 @@ object PdfDocumentLayoutEngine {
                     bmp
                 }
                 val aspect = drawBmp.width.toFloat() / drawBmp.height.coerceAtLeast(1).toFloat()
-                val maxH = (topY - bottomY) * 0.75f
+                val maxH = (topY - margin) * 0.75f
                 var targetW = min(contentW, block.widthPt ?: contentW)
                 var targetH = targetW / aspect.coerceAtLeast(0.05f)
                 if (targetH > maxH) {
@@ -508,7 +567,11 @@ object PdfDocumentLayoutEngine {
                     targetW = targetH * aspect
                 }
                 ensureSpace(targetH + 8f)
-                val pdImg = JPEGFactory.createFromImage(doc, drawBmp, (options.imageQuality / 100f).coerceIn(0.4f, 0.95f))
+                val pdImg = JPEGFactory.createFromImage(
+                    doc,
+                    drawBmp,
+                    (options.imageQuality / 100f).coerceIn(0.4f, 0.95f)
+                )
                 val x = margin + (contentW - targetW) / 2f
                 cs?.drawImage(pdImg, x, y - targetH, targetW, targetH)
                 y -= targetH + 8f
@@ -520,7 +583,7 @@ object PdfDocumentLayoutEngine {
             }
         }
 
-        try {
+        cs.use { cs ->
             for (block in parsed.blocks) {
                 when (block) {
                     is DocumentBlock.Heading -> {
@@ -543,6 +606,7 @@ object PdfDocumentLayoutEngine {
                             isHeading = true
                         )
                     }
+
                     is DocumentBlock.Paragraph -> {
                         flushPendingPageBreak()
                         drawRichParagraph(
@@ -556,6 +620,7 @@ object PdfDocumentLayoutEngine {
                             isHeading = false
                         )
                     }
+
                     is DocumentBlock.CodeBlock -> {
                         flushPendingPageBreak()
                         val codeSize = 8.8f
@@ -569,27 +634,38 @@ object PdfDocumentLayoutEngine {
                         for (line in wrappedLines) {
                             ensureSpace(lineH + 2f)
                             val stream = cs ?: continue
-                            stream.setNonStrokingColor(243, 244, 246)
+                            stream.setNonStrokingColor(243 / 255f, 244 / 255f, 246 / 255f)
                             stream.addRect(margin, y - lineH - 2f, contentW, lineH + 2f)
                             stream.fill()
-                            drawTextLine(stream, fonts.regular, codeSize, line, margin + pad, y - codeSize, 0x1F2937)
+                            drawTextLine(
+                                stream,
+                                fonts.regular,
+                                codeSize,
+                                line,
+                                margin + pad,
+                                y - codeSize,
+                                0x1F2937
+                            )
                             y -= lineH + 2f
                         }
                         y -= 6f
                     }
+
                     is DocumentBlock.TableBlock -> {
                         flushPendingPageBreak()
                         drawTableBlock(block)
                     }
+
                     is DocumentBlock.EmbeddedImage -> {
                         flushPendingPageBreak()
                         drawEmbeddedImage(block)
                     }
+
                     is DocumentBlock.HorizontalRule -> {
                         flushPendingPageBreak()
                         ensureSpace(12f)
                         cs?.let { stream ->
-                            stream.setStrokingColor(209, 213, 219)
+                            stream.setStrokingColor(209 / 255f, 213 / 255f, 219 / 255f)
                             stream.setLineWidth(0.75f)
                             stream.moveTo(margin, y - 5f)
                             stream.lineTo(margin + contentW, y - 5f)
@@ -597,13 +673,12 @@ object PdfDocumentLayoutEngine {
                         }
                         y -= 12f
                     }
+
                     is DocumentBlock.PageBreak -> {
                         if (currentPage != null) pendingPageBreak = true
                     }
                 }
             }
-        } finally {
-            cs?.close()
         }
 
         if (missingGlyphs > 0) {
@@ -659,28 +734,26 @@ object PdfDocumentLayoutEngine {
             return res.text
         }
 
-        for (slide in parsed.slides) {
-            val sw = slide.aspectWidthPt
-            val sh = slide.aspectHeightPt
-            val page = PDPage(PDRectangle(sw, sh))
+        for ((slideNumber, aspectWidthPt, aspectHeightPt, elements) in parsed.slides) {
+            val page = PDPage(PDRectangle(aspectWidthPt, aspectHeightPt))
             doc.addPage(page)
             pagesAdded++
 
             PDPageContentStream(doc, page).use { cs ->
-                cs.setNonStrokingColor(255, 255, 255)
-                cs.addRect(0f, 0f, sw, sh)
+                cs.setNonStrokingColor(1f, 1f, 1f)
+                cs.addRect(0f, 0f, aspectWidthPt, aspectHeightPt)
                 cs.fill()
 
-                for (el in slide.elements) {
-                    val left = el.leftRatio * sw
-                    val width = (el.widthRatio * sw).coerceAtLeast(16f)
-                    val top = sh - (el.topRatio * sh)
-                    val height = (el.heightRatio * sh).coerceAtLeast(12f)
+                for ((leftRatio, topRatio, widthRatio, heightRatio, paragraphs, table, imageBytes) in elements) {
+                    val left = leftRatio * aspectWidthPt
+                    val width = (widthRatio * aspectWidthPt).coerceAtLeast(16f)
+                    val top = aspectHeightPt - (topRatio * aspectHeightPt)
+                    val height = (heightRatio * aspectHeightPt).coerceAtLeast(12f)
                     val bottom = (top - height).coerceAtLeast(0f)
 
-                    if (el.imageBytes != null) {
+                    if (imageBytes != null) {
                         val bmp = try {
-                            BitmapFactory.decodeByteArray(el.imageBytes, 0, el.imageBytes.size)
+                            BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
                         } catch (_: Exception) {
                             null
                         }
@@ -701,19 +774,23 @@ object PdfDocumentLayoutEngine {
                         }
                     }
 
-                    if (el.paragraphs.isNotEmpty()) {
+                    if (paragraphs.isNotEmpty()) {
                         var cursorY = top - 4f
-                        for (p in el.paragraphs) {
-                            val first = p.spans.firstOrNull() ?: continue
+                        for ((spans, alignment, _, spaceAfterPt) in paragraphs) {
+                            val first = spans.firstOrNull() ?: continue
                             val fontSize = (first.fontSizePt ?: 14f).coerceIn(8f, 36f)
                             val font = fonts.pick(first.bold, first.italic)
-                            val text = sanitize(p.spans.joinToString("") { it.text })
+                            val text = sanitize(spans.joinToString("") { it.text })
                             val lines = PdfTextSanitizer.wrapText(text, width - 6f) { s ->
                                 fonts.measureWidth(font, fontSize, s)
                             }
                             val lineH = fontSize * 1.25f
                             val rgb = first.colorRgb ?: 0x111827
-                            cs.setNonStrokingColor((rgb shr 16) and 0xFF, (rgb shr 8) and 0xFF, rgb and 0xFF)
+                            cs.setNonStrokingColor(
+                                ((rgb shr 16) and 0xFF) / 255f,
+                                ((rgb shr 8) and 0xFF) / 255f,
+                                (rgb and 0xFF) / 255f
+                            )
                             cs.setFont(font, fontSize)
                             for (line in lines) {
                                 if (cursorY - fontSize < bottom - 2f) {
@@ -721,7 +798,7 @@ object PdfDocumentLayoutEngine {
                                     break
                                 }
                                 val lw = fonts.measureWidth(font, fontSize, line)
-                                val lx = when (p.alignment) {
+                                val lx = when (alignment) {
                                     TextAlignment.CENTER -> left + (width - lw) / 2f
                                     TextAlignment.RIGHT -> left + width - lw - 3f
                                     else -> left + 3f
@@ -732,28 +809,28 @@ object PdfDocumentLayoutEngine {
                                 cs.endText()
                                 cursorY -= lineH
                             }
-                            cursorY -= p.spaceAfterPt
+                            cursorY -= spaceAfterPt
                         }
                     }
 
-                    el.table?.let { tbl ->
+                    table?.let { tbl ->
                         val allRows = listOf(tbl.headers) + tbl.rows
                         val colCount = tbl.headers.size.coerceAtLeast(1)
                         val rowH = (height / allRows.size.coerceAtLeast(1)).coerceAtLeast(14f)
                         val colW = width / colCount
                         var ry = top
-                        for ((rIdx, row) in allRows.withIndex()) {
+                        for ([rIdx, row] in allRows.withIndex()) {
                             if (ry - rowH < bottom - 2f) {
                                 overflowDetected = true
                                 break
                             }
-                            cs.setStrokingColor(156, 163, 175)
+                            cs.setStrokingColor(156 / 255f, 163 / 255f, 175 / 255f)
                             cs.setLineWidth(0.5f)
                             cs.addRect(left, ry - rowH, width, rowH)
                             cs.stroke()
                             val font = if (rIdx == 0) fonts.bold else fonts.regular
                             val fSize = 8.5f
-                            cs.setNonStrokingColor(17, 24, 39)
+                            cs.setNonStrokingColor(17 / 255f, 24 / 255f, 39 / 255f)
                             cs.setFont(font, fSize)
                             for (c in 0 until colCount) {
                                 val txt = sanitize(row.getOrNull(c).orEmpty())
@@ -771,12 +848,12 @@ object PdfDocumentLayoutEngine {
                 }
 
                 // Subtle slide number marker at bottom-right.
-                cs.setNonStrokingColor(107, 114, 128)
+                cs.setNonStrokingColor(107 / 255f, 114 / 255f, 128 / 255f)
                 cs.setFont(fonts.regular, 8f)
-                val label = "${slide.slideNumber} / ${parsed.slides.size}"
+                val label = "$slideNumber / ${parsed.slides.size}"
                 val lw = fonts.measureWidth(fonts.regular, 8f, label)
                 cs.beginText()
-                cs.newLineAtOffset(sw - lw - 12f, 10f)
+                cs.newLineAtOffset(aspectWidthPt - lw - 12f, 10f)
                 cs.showText(label)
                 cs.endText()
             }
@@ -811,7 +888,8 @@ object PdfDocumentLayoutEngine {
         options: ConversionOptions,
         preferredLandscape: Boolean
     ): Pair<Float, Float> {
-        val baseSize = if (options.pageSize == PdfPageSize.FIT_IMAGE) PdfPageSize.A4 else options.pageSize
+        val baseSize =
+            if (options.pageSize == PdfPageSize.FIT_IMAGE) PdfPageSize.A4 else options.pageSize
         val landscape = when (options.orientation) {
             PdfOrientation.AUTO -> preferredLandscape
             PdfOrientation.PORTRAIT -> false
@@ -827,7 +905,6 @@ object PdfDocumentLayoutEngine {
 
 object ImagePageRenderer {
     fun renderImageFile(
-        context: Context,
         document: PDDocument,
         imageFile: File,
         sourceFileName: String,
@@ -857,27 +934,33 @@ object ImagePageRenderer {
                     scaledSize = "${tw}×${th}"
                 }
             }
-            if (drawable is AnimatedImageDrawable) {
-                isAnimated = true
-                val w = drawable.intrinsicWidth.coerceAtLeast(1)
-                val h = drawable.intrinsicHeight.coerceAtLeast(1)
-                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bmp)
-                canvas.drawColor(Color.WHITE)
-                drawable.setBounds(0, 0, w, h)
-                drawable.draw(canvas)
-                decodedBitmap = bmp
-            } else if (drawable is BitmapDrawable) {
-                decodedBitmap = drawable.bitmap
-            } else {
-                val w = drawable.intrinsicWidth.coerceAtLeast(1)
-                val h = drawable.intrinsicHeight.coerceAtLeast(1)
-                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bmp)
-                canvas.drawColor(Color.WHITE)
-                drawable.setBounds(0, 0, w, h)
-                drawable.draw(canvas)
-                decodedBitmap = bmp
+            when (drawable) {
+                is AnimatedImageDrawable -> {
+                    isAnimated = true
+                    val w = drawable.intrinsicWidth.coerceAtLeast(1)
+                    val h = drawable.intrinsicHeight.coerceAtLeast(1)
+                    val bmp = createBitmap(w, h)
+                    val canvas = Canvas(bmp)
+                    canvas.drawColor(Color.WHITE)
+                    drawable.setBounds(0, 0, w, h)
+                    drawable.draw(canvas)
+                    decodedBitmap = bmp
+                }
+
+                is BitmapDrawable -> {
+                    decodedBitmap = drawable.bitmap
+                }
+
+                else -> {
+                    val w = drawable.intrinsicWidth.coerceAtLeast(1)
+                    val h = drawable.intrinsicHeight.coerceAtLeast(1)
+                    val bmp = createBitmap(w, h)
+                    val canvas = Canvas(bmp)
+                    canvas.drawColor(Color.WHITE)
+                    drawable.setBounds(0, 0, w, h)
+                    drawable.draw(canvas)
+                    decodedBitmap = bmp
+                }
             }
         } catch (e: Exception) {
             return LayoutRenderResult(
@@ -887,7 +970,8 @@ object ImagePageRenderer {
                         code = ConversionIssueCode.IMAGE_DECODE_FAILED,
                         severity = IssueSeverity.ERROR,
                         title = "Không thể giải mã hình ảnh",
-                        detail = e.localizedMessage ?: "Tệp ảnh bị hỏng hoặc định dạng không được hỗ trợ.",
+                        detail = e.localizedMessage
+                            ?: "Tệp ảnh bị hỏng hoặc định dạng không được hỗ trợ.",
                         sourceFileName = sourceFileName
                     )
                 )
@@ -941,8 +1025,9 @@ object ImagePageRenderer {
                 PdfOrientation.PORTRAIT -> false
                 PdfOrientation.LANDSCAPE -> true
             }
-            val (pageW, pageH) = if (options.pageSize == PdfPageSize.FIT_IMAGE) {
-                working.width.toFloat().coerceAtLeast(1f) to working.height.toFloat().coerceAtLeast(1f)
+            val [pageW, pageH] = if (options.pageSize == PdfPageSize.FIT_IMAGE) {
+                working.width.toFloat().coerceAtLeast(1f) to working.height.toFloat()
+                    .coerceAtLeast(1f)
             } else {
                 if (useLandscape) {
                     options.pageSize.heightPoints to options.pageSize.widthPoints
@@ -987,7 +1072,7 @@ object ImagePageRenderer {
 }
 
 private fun flattenAlphaToWhite(src: Bitmap): Bitmap {
-    val out = Bitmap.createBitmap(src.width.coerceAtLeast(1), src.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+    val out = createBitmap(src.width.coerceAtLeast(1), src.height.coerceAtLeast(1))
     val canvas = Canvas(out)
     canvas.drawColor(Color.WHITE)
     canvas.drawBitmap(src, 0f, 0f, null)

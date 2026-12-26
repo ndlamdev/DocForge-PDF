@@ -6,7 +6,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import website.lamnd.docforgepdf.core.image.QuadPoints
-import java.lang.reflect.Proxy
 
 class HybridRectangleDetectorTest {
 

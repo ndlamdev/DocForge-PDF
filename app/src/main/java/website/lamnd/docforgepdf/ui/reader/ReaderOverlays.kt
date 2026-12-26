@@ -47,12 +47,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,7 +73,6 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderTopBarOverlay(
     visible: Boolean,
@@ -235,6 +236,11 @@ fun ReaderBottomHudOverlay(
                 .coerceIn(1f, uiState.totalPages.coerceAtLeast(1).toFloat())
         )
     }
+    val scrubSliderState = rememberSliderState(
+        value = if (isScrubbing) scrubValue
+        else uiState.currentPage.toFloat().coerceIn(1f, uiState.totalPages.toFloat()),
+        trackRange = 1f..uiState.totalPages.toFloat()
+    )
 
     AnimatedVisibility(
         visible = visible && uiState.totalPages > 0,
@@ -297,12 +303,7 @@ fun ReaderBottomHudOverlay(
                         // Guard strictly: Compose Slider crashes if valueRange start == end (1f..1f)
                         if (uiState.totalPages > 1) {
                             Slider(
-                                value = if (isScrubbing) {
-                                    scrubValue
-                                } else {
-                                    uiState.currentPage.toFloat()
-                                        .coerceIn(1f, uiState.totalPages.toFloat())
-                                },
+                                state = scrubSliderState,
                                 onValueChange = { value ->
                                     isScrubbing = true
                                     scrubValue = value
@@ -313,7 +314,6 @@ fun ReaderBottomHudOverlay(
                                     isScrubbing = false
                                     onScrubCommit(target)
                                 },
-                                valueRange = 1f..uiState.totalPages.toFloat(),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(if (isLandscape) 26.dp else 32.dp)
@@ -468,7 +468,19 @@ fun ReaderSettingsSheet(
 ) {
     if (!show) return
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
+    val scaleSliderState = rememberSliderState(
+        value = uiState.scale.coerceIn(
+            ReaderViewportMath.MIN_SCALE,
+            ReaderViewportMath.MAX_SCALE
+        ),
+        trackRange = ReaderViewportMath.MIN_SCALE..ReaderViewportMath.MAX_SCALE
+    )
+
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState
@@ -623,12 +635,8 @@ fun ReaderSettingsSheet(
                 Text("100%", style = MaterialTheme.typography.labelSmall)
                 Spacer(modifier = Modifier.width(8.dp))
                 Slider(
-                    value = uiState.scale.coerceIn(
-                        ReaderViewportMath.MIN_SCALE,
-                        ReaderViewportMath.MAX_SCALE
-                    ),
+                    state = scaleSliderState,
                     onValueChange = onScaleSliderChange,
-                    valueRange = ReaderViewportMath.MIN_SCALE..ReaderViewportMath.MAX_SCALE,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(8.dp))

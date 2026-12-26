@@ -13,7 +13,7 @@ import kotlin.math.sin
 /** Pure-Kotlin geometry shared by Skia Canvas preview and PDFBox exporter. */
 object AnnotationGeometry {
 
-    const val OVAL_KAPPA = 0.55228475f
+    const val OVAL_KAPPA = 0.5522848f
     private const val MIN_BOUND_SIZE = 0.025f
 
     data class CubicSegment(
@@ -119,11 +119,11 @@ object AnnotationGeometry {
                     var minY = Float.MAX_VALUE
                     var maxX = -Float.MAX_VALUE
                     var maxY = -Float.MAX_VALUE
-                    for (p in pts) {
-                        if (p.x < minX) minX = p.x
-                        if (p.y < minY) minY = p.y
-                        if (p.x > maxX) maxX = p.x
-                        if (p.y > maxY) maxY = p.y
+                    for ((x, y) in pts) {
+                        if (x < minX) minX = x
+                        if (y < minY) minY = y
+                        if (x > maxX) maxX = x
+                        if (y > maxY) maxY = y
                     }
                     val pad = annotation.strokeWidthRatio * 0.6f
                     NormalizedRect(minX - pad, minY - pad, maxX + pad, maxY + pad)

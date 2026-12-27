@@ -52,11 +52,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -113,16 +113,38 @@ fun TextAnnotationSheet(
     onDismiss: () -> Unit
 ) {
     var text by remember(editingAnnotation) { mutableStateOf(editingAnnotation?.text ?: "") }
-    var colorArgb by remember(editingAnnotation) { mutableIntStateOf(editingAnnotation?.colorArgb ?: defaultColorArgb) }
-    var bgColorArgb by remember(editingAnnotation) { mutableStateOf(editingAnnotation?.backgroundColorArgb ?: defaultBgColorArgb) }
-    var isBold by remember(editingAnnotation) { mutableStateOf(editingAnnotation?.isBold ?: defaultBold) }
-    var isItalic by remember(editingAnnotation) { mutableStateOf(editingAnnotation?.isItalic ?: defaultItalic) }
-    var align by remember(editingAnnotation) { mutableStateOf(editingAnnotation?.align ?: defaultAlign) }
-    val fontSizeSliderState = rememberSliderState(
-        value = editingAnnotation?.fontSizeRatio ?: defaultFontSizeRatio,
-        steps = 1,
-        trackRange = 0.016f..0.09f
-    )
+    var colorArgb by remember(editingAnnotation) {
+        mutableIntStateOf(
+            editingAnnotation?.colorArgb ?: defaultColorArgb
+        )
+    }
+    val fontSizeSliderState = remember(editingAnnotation) {
+        SliderState(
+            value = editingAnnotation?.fontSizeRatio ?: defaultFontSizeRatio,
+            trackRange = 0.016f..0.09f
+        )
+    }
+    val fontSizeRatio = fontSizeSliderState.value
+    var bgColorArgb by remember(editingAnnotation) {
+        mutableStateOf(
+            editingAnnotation?.backgroundColorArgb ?: defaultBgColorArgb
+        )
+    }
+    var isBold by remember(editingAnnotation) {
+        mutableStateOf(
+            editingAnnotation?.isBold ?: defaultBold
+        )
+    }
+    var isItalic by remember(editingAnnotation) {
+        mutableStateOf(
+            editingAnnotation?.isItalic ?: defaultItalic
+        )
+    }
+    var align by remember(editingAnnotation) {
+        mutableStateOf(
+            editingAnnotation?.align ?: defaultAlign
+        )
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -131,7 +153,7 @@ fun TextAnnotationSheet(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 text = if (editingAnnotation == null) "Thêm chú thích văn bản" else "Chỉnh sửa văn bản",
@@ -167,7 +189,12 @@ fun TextAnnotationSheet(
                 FilterChip(
                     selected = align == TextAlignMode.LEFT,
                     onClick = { align = TextAlignMode.LEFT },
-                    label = { Icon(Icons.AutoMirrored.Rounded.FormatAlignLeft, contentDescription = "Trái") }
+                    label = {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.FormatAlignLeft,
+                            contentDescription = "Trái"
+                        )
+                    }
                 )
                 FilterChip(
                     selected = align == TextAlignMode.CENTER,
@@ -177,7 +204,12 @@ fun TextAnnotationSheet(
                 FilterChip(
                     selected = align == TextAlignMode.RIGHT,
                     onClick = { align = TextAlignMode.RIGHT },
-                    label = { Icon(Icons.AutoMirrored.Rounded.FormatAlignRight, contentDescription = "Phải") }
+                    label = {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.FormatAlignRight,
+                            contentDescription = "Phải"
+                        )
+                    }
                 )
             }
 
@@ -219,29 +251,43 @@ fun TextAnnotationSheet(
 
             // Font size slider
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Cỡ chữ", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(60.dp))
+                Text(
+                    "Cỡ chữ",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.width(60.dp)
+                )
                 Slider(
                     state = fontSizeSliderState,
                     onValueChange = { fontSizeSliderState.value = it },
                     modifier = Modifier.weight(1f)
                 )
-                Text("${(fontSizeSliderState.value * 595).roundToInt()} pt", style = MaterialTheme.typography.labelSmall)
+                Text(
+                    "${(fontSizeRatio * 595).roundToInt()} pt",
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.width(40.dp),
+                    textAlign = TextAlign.Right
+                )
             }
 
             // Live preview box
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = bgColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                color = bgColorArgb?.let { Color(it) }
+                    ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant,
+                        RoundedCornerShape(8.dp)
+                    )
             ) {
                 Text(
                     text = text.ifBlank { "Xem trước văn bản..." },
                     color = Color(colorArgb),
                     fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
                     fontStyle = if (isItalic) FontStyle.Italic else FontStyle.Normal,
-                    fontSize = (fontSizeSliderState.value * 520f).coerceIn(12f, 28f).sp,
+                    fontSize = (fontSizeRatio * 520f).coerceIn(12f, 28f).sp,
                     textAlign = when (align) {
                         TextAlignMode.LEFT -> TextAlign.Start
                         TextAlignMode.CENTER -> TextAlign.Center
@@ -262,18 +308,23 @@ fun TextAnnotationSheet(
                     onClick = {
                         val lineCount = text.lines().size.coerceAtLeast(1)
                         val longest = text.lines().maxOfOrNull { it.length } ?: 10
-                        val estW = (longest * fontSizeSliderState.value * 0.62f + 0.04f).coerceIn(0.18f, 0.78f)
-                        val estH = (lineCount * fontSizeSliderState.value * 1.48f + 0.025f).coerceIn(0.055f, 0.55f)
+                        val estW = (longest * fontSizeRatio * 0.62f + 0.04f).coerceIn(0.18f, 0.78f)
+                        val estH =
+                            (lineCount * fontSizeRatio * 1.48f + 0.025f).coerceIn(0.055f, 0.55f)
                         val bounds = editingAnnotation?.bounds ?: NormalizedRect(
                             left = anchorPoint.x.coerceIn(0.02f, 1f - estW),
                             top = anchorPoint.y.coerceIn(0.02f, 1f - estH),
-                            right = (anchorPoint.x.coerceIn(0.02f, 1f - estW) + estW).coerceAtMost(0.98f),
-                            bottom = (anchorPoint.y.coerceIn(0.02f, 1f - estH) + estH).coerceAtMost(0.98f)
+                            right = (anchorPoint.x.coerceIn(0.02f, 1f - estW) + estW).coerceAtMost(
+                                0.98f
+                            ),
+                            bottom = (anchorPoint.y.coerceIn(0.02f, 1f - estH) + estH).coerceAtMost(
+                                0.98f
+                            )
                         )
                         val result = editingAnnotation?.copy(
                             text = text.trimEnd(),
                             colorArgb = colorArgb,
-                            fontSizeRatio = fontSizeSliderState.value,
+                            fontSizeRatio = fontSizeRatio,
                             backgroundColorArgb = bgColorArgb,
                             isBold = isBold,
                             isItalic = isItalic,
@@ -281,7 +332,7 @@ fun TextAnnotationSheet(
                         ) ?: PdfAnnotation.Text(
                             text = text.trimEnd(),
                             bounds = bounds,
-                            fontSizeRatio = fontSizeSliderState.value,
+                            fontSizeRatio = fontSizeRatio,
                             colorArgb = colorArgb,
                             backgroundColorArgb = bgColorArgb,
                             isBold = isBold,
@@ -318,7 +369,10 @@ fun SignaturePadDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (savedSignatures.isNotEmpty()) {
-                    Text("Chữ ký đã lưu (chạm để chèn):", style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        "Chữ ký đã lưu (chạm để chèn):",
+                        style = MaterialTheme.typography.labelMedium
+                    )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(savedSignatures, key = { it.id }) { sig ->
                             Surface(
@@ -327,26 +381,55 @@ fun SignaturePadDialog(
                                 modifier = Modifier
                                     .width(120.dp)
                                     .height(56.dp)
-                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+                                    .border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant,
+                                        RoundedCornerShape(10.dp)
+                                    )
                                     .clickable { onInsertSaved(sig) }
                             ) {
                                 Box(modifier = Modifier.fillMaxSize()) {
-                                    Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+                                    Canvas(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(6.dp)
+                                    ) {
                                         for (s in sig.strokes) {
                                             if (s.size > 1) {
                                                 val p = Path().apply {
-                                                    moveTo(s[0].x * size.width, s[0].y * size.height)
-                                                    for (i in 1 until s.size) lineTo(s[i].x * size.width, s[i].y * size.height)
+                                                    moveTo(
+                                                        s[0].x * size.width,
+                                                        s[0].y * size.height
+                                                    )
+                                                    for (i in 1 until s.size) lineTo(
+                                                        s[i].x * size.width,
+                                                        s[i].y * size.height
+                                                    )
                                                 }
-                                                drawPath(p, Color(sig.defaultColorArgb), style = Stroke(3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                                                drawPath(
+                                                    p,
+                                                    Color(sig.defaultColorArgb),
+                                                    style = Stroke(
+                                                        3f,
+                                                        cap = StrokeCap.Round,
+                                                        join = StrokeJoin.Round
+                                                    )
+                                                )
                                             }
                                         }
                                     }
                                     IconButton(
                                         onClick = { onDeleteSaved(sig.id) },
-                                        modifier = Modifier.align(Alignment.TopEnd).size(22.dp)
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(22.dp)
                                     ) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = "Xóa mẫu", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
+                                        Icon(
+                                            Icons.Rounded.Delete,
+                                            contentDescription = "Xóa mẫu",
+                                            modifier = Modifier.size(14.dp),
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
                                     }
                                 }
                             }
@@ -359,7 +442,10 @@ fun SignaturePadDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text("Màu mực:", style = MaterialTheme.typography.labelMedium)
                         inkColors.forEach { argb ->
                             Box(
@@ -367,13 +453,21 @@ fun SignaturePadDialog(
                                     .size(24.dp)
                                     .clip(CircleShape)
                                     .background(Color(argb))
-                                    .border(if (selectedInk == argb) 3.dp else 1.dp, if (selectedInk == argb) FeatureTheme.Editor.primary else Color.Gray, CircleShape)
+                                    .border(
+                                        if (selectedInk == argb) 3.dp else 1.dp,
+                                        if (selectedInk == argb) FeatureTheme.Editor.primary else Color.Gray,
+                                        CircleShape
+                                    )
                                     .clickable { selectedInk = argb }
                             )
                         }
                     }
                     TextButton(onClick = { strokes = emptyList(); activeStroke = emptyList() }) {
-                        Icon(Icons.Rounded.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(
+                            Icons.Rounded.Clear,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
                         Text("Ký lại")
                     }
                 }
@@ -385,7 +479,11 @@ fun SignaturePadDialog(
                         .height(180.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color.White)
-                        .border(1.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                        .border(
+                            1.5.dp,
+                            MaterialTheme.colorScheme.outline,
+                            RoundedCornerShape(12.dp)
+                        )
                         .onSizeChanged { padSize = it }
                         .pointerInput(Unit) {
                             detectDragGestures(
@@ -411,7 +509,8 @@ fun SignaturePadDialog(
                             end = Offset(size.width - 24f, size.height * 0.78f),
                             strokeWidth = 2f
                         )
-                        val all = if (activeStroke.isNotEmpty()) strokes + listOf(activeStroke) else strokes
+                        val all =
+                            if (activeStroke.isNotEmpty()) strokes + listOf(activeStroke) else strokes
                         for (s in all) {
                             if (s.size == 1) {
                                 drawCircle(Color(selectedInk), radius = 3.5f, center = s[0])
@@ -420,7 +519,15 @@ fun SignaturePadDialog(
                                     moveTo(s[0].x, s[0].y)
                                     for (i in 1 until s.size) lineTo(s[i].x, s[i].y)
                                 }
-                                drawPath(p, Color(selectedInk), style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                                drawPath(
+                                    p,
+                                    Color(selectedInk),
+                                    style = Stroke(
+                                        width = 6f,
+                                        cap = StrokeCap.Round,
+                                        join = StrokeJoin.Round
+                                    )
+                                )
                             }
                         }
                     }
@@ -450,9 +557,19 @@ fun SignaturePadDialog(
                     val bw = max(12f, maxX - minX)
                     val bh = max(12f, maxY - minY)
                     val normalized = strokes.map { s ->
-                        s.map { p -> NormalizedPoint(((p.x - minX) / bw).coerceIn(0f, 1f), ((p.y - minY) / bh).coerceIn(0f, 1f)) }
+                        s.map { p ->
+                            NormalizedPoint(
+                                ((p.x - minX) / bw).coerceIn(0f, 1f),
+                                ((p.y - minY) / bh).coerceIn(0f, 1f)
+                            )
+                        }
                     }
-                    onSaveAndInsert("Chữ ký ${savedSignatures.size + 1}", normalized, bw / bh, selectedInk)
+                    onSaveAndInsert(
+                        "Chữ ký ${savedSignatures.size + 1}",
+                        normalized,
+                        bw / bh,
+                        selectedInk
+                    )
                 }
             ) {
                 Text("Lưu & Chèn")
@@ -475,7 +592,8 @@ fun StampPickerSheet(
     var includeDate by remember { mutableStateOf(true) }
     var stampColor by remember { mutableIntStateOf(StampPreset.APPROVED.defaultColorArgb) }
     val today = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date()) }
-    val displayLabel = if (selectedPreset == StampPreset.CUSTOM) customLabel.ifBlank { "TÙY CHỈNH" }.uppercase() else selectedPreset.defaultLabel
+    val displayLabel = if (selectedPreset == StampPreset.CUSTOM) customLabel.ifBlank { "TÙY CHỈNH" }
+        .uppercase() else selectedPreset.defaultLabel
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -485,7 +603,11 @@ fun StampPickerSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Chèn dấu mộc", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "Chèn dấu mộc",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
 
             // Preview
             Box(
@@ -503,9 +625,19 @@ fun StampPickerSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(displayLabel, color = Color(stampColor), fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                        Text(
+                            displayLabel,
+                            color = Color(stampColor),
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 20.sp
+                        )
                         if (includeDate) {
-                            Text(today, color = Color(stampColor), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                today,
+                                color = Color(stampColor),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }
@@ -544,14 +676,25 @@ fun StampPickerSheet(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0xFF16A34A, 0xFFDC2626, 0xFF2563EB, 0xFFEA580C, 0xFF7C3AED, 0xFF475569).forEach { c ->
+                listOf(
+                    0xFF16A34A,
+                    0xFFDC2626,
+                    0xFF2563EB,
+                    0xFFEA580C,
+                    0xFF7C3AED,
+                    0xFF475569
+                ).forEach { c ->
                     val argb = c.toInt()
                     Box(
                         modifier = Modifier
                             .size(28.dp)
                             .clip(CircleShape)
                             .background(Color(argb))
-                            .border(if (stampColor == argb) 3.dp else 1.dp, if (stampColor == argb) MaterialTheme.colorScheme.onSurface else Color.Gray, CircleShape)
+                            .border(
+                                if (stampColor == argb) 3.dp else 1.dp,
+                                if (stampColor == argb) MaterialTheme.colorScheme.onSurface else Color.Gray,
+                                CircleShape
+                            )
                             .clickable { stampColor = argb }
                     )
                 }
@@ -686,8 +829,12 @@ fun ExportPdfDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (isExporting) {
                     Text("Đang xuất trang ${exportState.currentPage} / ${exportState.totalPages}...")
-                    val progress = if (exportState.totalPages > 0) exportState.currentPage.toFloat() / exportState.totalPages else 0f
-                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    val progress =
+                        if (exportState.totalPages > 0) exportState.currentPage.toFloat() / exportState.totalPages else 0f
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 } else {
                     OutlinedTextField(
                         value = fileName,
@@ -708,7 +855,12 @@ fun ExportPdfDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Rounded.Warning, contentDescription = null, tint = Color(0xFFEA580C), modifier = Modifier.size(20.dp))
+                                Icon(
+                                    Icons.Rounded.Warning,
+                                    contentDescription = null,
+                                    tint = Color(0xFFEA580C),
+                                    modifier = Modifier.size(20.dp)
+                                )
                                 Text(
                                     "Tài liệu có vùng Che mật. Khuyến nghị chọn Phẳng hóa bảo mật để không thể đọc trộm dữ liệu bên dưới.",
                                     style = MaterialTheme.typography.bodySmall,
@@ -733,10 +885,19 @@ fun ExportPdfDialog(
                     )
 
                     if (mode == ExportMode.FLATTENED_SECURE) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text("Chất lượng:", style = MaterialTheme.typography.labelMedium)
-                            FilterChip(selected = flattenDpi == 200, onClick = { flattenDpi = 200 }, label = { Text("200 DPI") })
-                            FilterChip(selected = flattenDpi == 300, onClick = { flattenDpi = 300 }, label = { Text("300 DPI") })
+                            FilterChip(
+                                selected = flattenDpi == 200,
+                                onClick = { flattenDpi = 200 },
+                                label = { Text("200 DPI") })
+                            FilterChip(
+                                selected = flattenDpi == 300,
+                                onClick = { flattenDpi = 300 },
+                                label = { Text("300 DPI") })
                         }
                     }
                 }
@@ -748,7 +909,11 @@ fun ExportPdfDialog(
                     enabled = fileName.isNotBlank(),
                     onClick = { onExport(ExportConfig(fileName.trim(), mode, flattenDpi)) }
                 ) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Xuất PDF")
                 }
@@ -784,8 +949,16 @@ private fun ModeOptionRow(
     ) {
         RadioButton(selected = selected, onClick = onClick)
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

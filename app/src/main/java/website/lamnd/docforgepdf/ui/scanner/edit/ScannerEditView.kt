@@ -105,14 +105,6 @@ fun ScannerEditView(
     var isCropMode by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var showAdjustPanel by remember { mutableStateOf(false) }
-    val brightnessSliderState = rememberSliderState(
-        value = currentPage.enhancementOptions.brightness,
-        trackRange = -1f..1f
-    )
-    val contrastSliderState = rememberSliderState(
-        value = currentPage.enhancementOptions.contrast,
-        trackRange = -1f..1f
-    )
 
     Scaffold(
         topBar = {
@@ -343,6 +335,11 @@ fun ScannerEditView(
                                         }
                                     }
                                 }
+                                val brightnessSliderState = rememberSliderState(
+                                    value = opts.brightness,
+                                    trackRange = -1f..1f
+                                )
+                                brightnessSliderState.value = opts.brightness
                                 Slider(
                                     state = brightnessSliderState,
                                     onValueChange = { value ->
@@ -350,13 +347,18 @@ fun ScannerEditView(
                                             selectedPageIndex,
                                             opts.copy(brightness = value)
                                         )
-                                    },
+                                    }
                                 )
                                 Text(
                                     text = "Tương phản (${(opts.contrast * 100).toInt()})",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                val contrastSliderState = rememberSliderState(
+                                    value = opts.contrast,
+                                    trackRange = -1f..1f
+                                )
+                                contrastSliderState.value = opts.contrast
                                 Slider(
                                     state = contrastSliderState,
                                     onValueChange = { value ->
@@ -364,7 +366,7 @@ fun ScannerEditView(
                                             selectedPageIndex,
                                             opts.copy(contrast = value)
                                         )
-                                    },
+                                    }
                                 )
                             }
                         }

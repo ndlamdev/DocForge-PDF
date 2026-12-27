@@ -41,7 +41,7 @@ data class ScannedPage(
     val id: String = UUID.randomUUID().toString(),
     val originalBitmap: Bitmap,
     val quadPoints: QuadPoints = QuadPoints.default(),
-    val filterType: ImageFilterType = ImageFilterType.AUTO_SCAN,
+    val filterType: ImageFilterType = ImageFilterType.BW_DOCUMENT,
     val enhancementOptions: EnhancementOptions = EnhancementOptions.DEFAULT,
     val rotationDegrees: Float = 0f
 ) {

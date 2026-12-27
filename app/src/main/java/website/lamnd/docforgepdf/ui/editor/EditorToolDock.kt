@@ -65,7 +65,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import website.lamnd.docforgepdf.core.pdf.editor.EditorTool
 import website.lamnd.docforgepdf.core.pdf.editor.EraserMode
@@ -148,17 +148,8 @@ fun EditorToolDock(
     var propertiesExpanded by remember { mutableStateOf(true) }
     var showColorPickerDialog by remember { mutableStateOf(false) }
     var pickingFillColor by remember { mutableStateOf(false) }
-    val eraserSliderState = rememberSliderState(
-        value = uiState.eraserRadiusRatio,
-        trackRange = 0.014f..0.08f
-    )
 
     val selectedAnn = uiState.selectedAnnotation
-    val sizeSliderState = rememberSliderState(
-        value = (selectedAnn as? PdfAnnotation.Text)?.fontSizeRatio ?: uiState.textFontSizeRatio,
-        trackRange = 0.016f..0.09f
-    )
-
     val effectiveTool = when (selectedAnn) {
         is PdfAnnotation.Freehand -> if (selectedAnn.isHighlighter) EditorTool.HIGHLIGHTER else EditorTool.PEN
         is PdfAnnotation.Shape -> EditorTool.SHAPE
@@ -185,17 +176,8 @@ fun EditorToolDock(
         is PdfAnnotation.Signature -> selectedAnn.strokeWidthRatio
         else -> uiState.strokeWidthRatio
     }
-    val activeWidthSliderState = rememberSliderState(
-        value = activeWidth,
-        trackRange = 0.002f..0.025f
-    )
 
     val activeOpacity = selectedAnn?.opacity ?: uiState.opacity
-    val activeOpacitySliderState = rememberSliderState(
-        value = activeOpacity,
-        trackRange = 0.15f..1f
-    )
-
     val activeStyle = when (selectedAnn) {
         is PdfAnnotation.Freehand -> selectedAnn.strokeStyle
         is PdfAnnotation.Shape -> selectedAnn.strokeStyle
@@ -284,6 +266,11 @@ fun EditorToolDock(
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.width(52.dp)
                             )
+                            val eraserSliderState = rememberSliderState(
+                                value = uiState.eraserRadiusRatio,
+                                trackRange = 0.014f..0.08f
+                            )
+                            eraserSliderState.value = uiState.eraserRadiusRatio
                             Slider(
                                 state = eraserSliderState,
                                 onValueChange = onEraserRadiusChange,
@@ -292,7 +279,8 @@ fun EditorToolDock(
                             Text(
                                 "${(uiState.eraserRadiusRatio * 1000).roundToInt()}",
                                 style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.width(30.dp)
+                                modifier = Modifier.width(40.dp),
+                                textAlign = TextAlign.Right
                             )
                         }
                     } else if (effectiveTool == EditorTool.REDACTION) {
@@ -413,8 +401,13 @@ fun EditorToolDock(
                                             .background(Color(activeColor))
                                     )
                                 }
+                                val strokeWidthSliderState = rememberSliderState(
+                                    value = activeWidth,
+                                    trackRange = 0.002f..0.025f
+                                )
+                                strokeWidthSliderState.value = activeWidth
                                 Slider(
-                                    state = activeWidthSliderState,
+                                    state = strokeWidthSliderState,
                                     onValueChange = onStrokeWidthChange,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -445,12 +438,13 @@ fun EditorToolDock(
                             val bold = txt?.isBold ?: uiState.textBold
                             val italic = txt?.isItalic ?: uiState.textItalic
                             val align = txt?.align ?: uiState.textAlign
+                            val size = txt?.fontSizeRatio ?: uiState.textFontSizeRatio
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState()),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 FilterChip(
                                     selected = bold,
@@ -552,9 +546,24 @@ fun EditorToolDock(
                                         )
                                     }
                                 )
-                                Text("Cỡ", style = MaterialTheme.typography.labelSmall)
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Cỡ chữ",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.width(50.dp)
+                                )
+                                val textSizeSliderState = rememberSliderState(
+                                    value = size,
+                                    trackRange = 0.016f..0.09f
+                                )
+                                textSizeSliderState.value = size
                                 Slider(
-                                    state = sizeSliderState,
+                                    state = textSizeSliderState,
                                     onValueChange = {
                                         onTextOptionsChange(
                                             it,
@@ -562,10 +571,16 @@ fun EditorToolDock(
                                             false,
                                             null,
                                             null,
-                                            null
+                                            null,
                                         )
                                     },
-                                    modifier = Modifier.width(100.dp)
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    "${(textSizeSliderState.value * 595).roundToInt()} pt",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.width(45.dp),
+                                    textAlign = TextAlign.Right
                                 )
                             }
                         }
@@ -589,15 +604,21 @@ fun EditorToolDock(
                                     style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.width(50.dp)
                                 )
+                                val opacitySliderState = rememberSliderState(
+                                    value = activeOpacity,
+                                    trackRange = 0.15f..1f
+                                )
+                                opacitySliderState.value = activeOpacity
                                 Slider(
-                                    state = activeOpacitySliderState,
+                                    state = opacitySliderState,
                                     onValueChange = onOpacityChange,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
                                     "${(activeOpacity * 100).roundToInt()}%",
                                     style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.width(38.dp)
+                                    modifier = Modifier.width(45.dp),
+                                    textAlign = TextAlign.Right
                                 )
                             }
                         }
@@ -721,24 +742,21 @@ private fun SimpleHsvColorDialog(
     val initHsv = remember(initialColor) {
         FloatArray(3).also { android.graphics.Color.colorToHSV(initialColor.toArgb(), it) }
     }
-    var hue by remember { mutableFloatStateOf(initHsv[0]) }
-    var sat by remember { mutableFloatStateOf(initHsv[1].coerceAtLeast(0.15f)) }
-    var value by remember { mutableFloatStateOf(initHsv[2].coerceAtLeast(0.25f)) }
-    val preview = remember(hue, sat, value) {
-        Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, value)))
+    val hueState = rememberSliderState(value = initHsv[0], trackRange = 0f..360f)
+    val satState = rememberSliderState(value = initHsv[1].coerceAtLeast(0.15f), trackRange = 0f..1f)
+    val valueState =
+        rememberSliderState(value = initHsv[2].coerceAtLeast(0.25f), trackRange = 0f..1f)
+    val preview = remember(hueState.value, satState.value, valueState.value) {
+        Color(
+            android.graphics.Color.HSVToColor(
+                floatArrayOf(
+                    hueState.value,
+                    satState.value,
+                    valueState.value
+                )
+            )
+        )
     }
-    val hueSliderState = rememberSliderState(
-        value = initHsv[0],
-        trackRange = 0f..360f
-    )
-    val satSliderState = rememberSliderState(
-        value = initHsv[1].coerceAtLeast(0.15f),
-        trackRange = 0f..1f
-    )
-    val lightSliderState = rememberSliderState(
-        value = initHsv[2].coerceAtLeast(0.25f),
-        trackRange = 0f..1f
-    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -754,20 +772,20 @@ private fun SimpleHsvColorDialog(
                         .border(1.dp, Color.Gray, RoundedCornerShape(10.dp))
                 )
                 Text(
-                    "Sắc độ (Hue): ${hue.roundToInt()}°",
+                    "Sắc độ (Hue): ${hueState.value.roundToInt()}°",
                     style = MaterialTheme.typography.labelSmall
                 )
-                Slider(state = hueSliderState, onValueChange = { hue = it })
+                Slider(state = hueState, onValueChange = { hueState.value = it })
                 Text(
-                    "Độ bão hòa: ${(sat * 100).roundToInt()}%",
+                    "Độ bão hòa: ${(satState.value * 100).roundToInt()}%",
                     style = MaterialTheme.typography.labelSmall
                 )
-                Slider(state = satSliderState, onValueChange = { sat = it })
+                Slider(state = satState, onValueChange = { satState.value = it })
                 Text(
-                    "Độ sáng: ${(value * 100).roundToInt()}%",
+                    "Độ sáng: ${(valueState.value * 100).roundToInt()}%",
                     style = MaterialTheme.typography.labelSmall
                 )
-                Slider(state = lightSliderState, onValueChange = { value = it })
+                Slider(state = valueState, onValueChange = { valueState.value = it })
             }
         },
         confirmButton = {

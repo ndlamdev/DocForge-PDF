@@ -49,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -236,11 +237,6 @@ fun ReaderBottomHudOverlay(
                 .coerceIn(1f, uiState.totalPages.coerceAtLeast(1).toFloat())
         )
     }
-    val scrubSliderState = rememberSliderState(
-        value = if (isScrubbing) scrubValue
-        else uiState.currentPage.toFloat().coerceIn(1f, uiState.totalPages.toFloat()),
-        trackRange = 1f..uiState.totalPages.toFloat()
-    )
 
     AnimatedVisibility(
         visible = visible && uiState.totalPages > 0,
@@ -302,8 +298,21 @@ fun ReaderBottomHudOverlay(
                     ) {
                         // Guard strictly: Compose Slider crashes if valueRange start == end (1f..1f)
                         if (uiState.totalPages > 1) {
+                            val sliderValue = if (isScrubbing) {
+                                scrubValue
+                            } else {
+                                uiState.currentPage.toFloat()
+                                    .coerceIn(1f, uiState.totalPages.toFloat())
+                            }
+                            val pageSliderState = remember(uiState.totalPages) {
+                                SliderState(
+                                    value = sliderValue,
+                                    trackRange = 1f..uiState.totalPages.toFloat()
+                                )
+                            }
+                            pageSliderState.value = sliderValue
                             Slider(
-                                state = scrubSliderState,
+                                state = pageSliderState,
                                 onValueChange = { value ->
                                     isScrubbing = true
                                     scrubValue = value
@@ -472,14 +481,6 @@ fun ReaderSettingsSheet(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
     )
-    val scaleSliderState = rememberSliderState(
-        value = uiState.scale.coerceIn(
-            ReaderViewportMath.MIN_SCALE,
-            ReaderViewportMath.MAX_SCALE
-        ),
-        trackRange = ReaderViewportMath.MIN_SCALE..ReaderViewportMath.MAX_SCALE
-    )
-
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -634,8 +635,17 @@ fun ReaderSettingsSheet(
             ) {
                 Text("100%", style = MaterialTheme.typography.labelSmall)
                 Spacer(modifier = Modifier.width(8.dp))
+                val coercedScale = uiState.scale.coerceIn(
+                    ReaderViewportMath.MIN_SCALE,
+                    ReaderViewportMath.MAX_SCALE
+                )
+                val zoomSliderState = rememberSliderState(
+                    value = coercedScale,
+                    trackRange = ReaderViewportMath.MIN_SCALE..ReaderViewportMath.MAX_SCALE
+                )
+                zoomSliderState.value = coercedScale
                 Slider(
-                    state = scaleSliderState,
+                    state = zoomSliderState,
                     onValueChange = onScaleSliderChange,
                     modifier = Modifier.weight(1f)
                 )

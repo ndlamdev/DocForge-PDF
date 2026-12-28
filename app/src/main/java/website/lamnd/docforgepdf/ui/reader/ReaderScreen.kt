@@ -67,9 +67,11 @@ import kotlin.time.Duration.Companion.milliseconds
 fun ReaderScreen(
     readerViewModel: ReaderViewModel = viewModel(),
     initialUri: Uri? = null,
+    reloadKey: Any? = null,
     onBack: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
-    onEditPdf: ((Uri) -> Unit)? = null
+    onEditPdf: ((Uri) -> Unit)? = null,
+    isReadOnlyMode : Boolean = false
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -81,7 +83,7 @@ fun ReaderScreen(
     var isChromeVisible by rememberSaveable { mutableStateOf(true) }
     var showImmersivePagePill by remember { mutableStateOf(false) }
 
-    LaunchedEffect(initialUri) {
+    LaunchedEffect(initialUri, reloadKey) {
         initialUri?.let { uri ->
             readerViewModel.loadFile(context, uri)
         }
@@ -240,7 +242,7 @@ fun ReaderScreen(
             totalPages = uiState.totalPages,
             canEdit = onEditPdf != null && uiState.selectedUri != null,
             onBack = {
-                if (uiState.totalPages == 0) {
+                if (uiState.totalPages == 0 || isReadOnlyMode) {
                     onBack()
                 } else {
                     readerViewModel.clear()
@@ -253,7 +255,8 @@ fun ReaderScreen(
             onOpenJumpDialog = { showJumpDialog = true },
             onPickFile = { filePicker.launch("application/pdf") },
             onOpenDrawer = onOpenDrawer,
-            modifier = Modifier.align(Alignment.TopCenter)
+            modifier = Modifier.align(Alignment.TopCenter),
+            isReadOnlyMode = isReadOnlyMode
         )
 
         // Zoom badge pill

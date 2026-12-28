@@ -76,6 +76,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun ReaderTopBarOverlay(
+    modifier: Modifier = Modifier,
     visible: Boolean,
     fileName: String,
     currentPage: Int,
@@ -86,7 +87,7 @@ fun ReaderTopBarOverlay(
     onOpenJumpDialog: () -> Unit,
     onPickFile: () -> Unit,
     onOpenDrawer: () -> Unit,
-    modifier: Modifier = Modifier
+    isReadOnlyMode: Boolean = false
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -154,11 +155,13 @@ fun ReaderTopBarOverlay(
                             contentDescription = "Chọn tệp PDF"
                         )
                     }
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(
-                            imageVector = Icons.Rounded.Menu,
-                            contentDescription = "Menu"
-                        )
+                    if (!isReadOnlyMode) {
+                        IconButton(onClick = onOpenDrawer) {
+                            Icon(
+                                imageVector = Icons.Rounded.Menu,
+                                contentDescription = "Menu"
+                            )
+                        }
                     }
                 }
             )

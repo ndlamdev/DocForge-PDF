@@ -32,6 +32,7 @@ import kotlin.math.sqrt
 
 enum class PdfErrorCode {
     FILE_NOT_FOUND_OR_UNREADABLE,
+    PERMISSION_DENIED,
     PASSWORD_PROTECTED,
     CORRUPTED_OR_INVALID_PDF,
     EMPTY_DOCUMENT,
@@ -47,6 +48,7 @@ class PdfLoadException(
 
 fun PdfErrorCode.toVietnameseMessage(): String = when (this) {
     PdfErrorCode.FILE_NOT_FOUND_OR_UNREADABLE -> "Không thể mở tệp PDF đã chọn."
+    PdfErrorCode.PERMISSION_DENIED -> "Không có quyền đọc tệp PDF đã chọn."
     PdfErrorCode.PASSWORD_PROTECTED -> "Tệp PDF được bảo vệ bằng mật khẩu, không thể mở."
     PdfErrorCode.CORRUPTED_OR_INVALID_PDF -> "Tệp PDF bị hỏng hoặc không đúng định dạng."
     PdfErrorCode.EMPTY_DOCUMENT -> "Tài liệu PDF không có trang nào."
@@ -425,17 +427,14 @@ class PdfDocumentSession private constructor(
             } catch (e: PdfLoadException) {
                 directPfd?.closeQuietly()
                 return@withContext Result.failure(e)
-            } catch (_: IOException) {
-                // Non-seekable SAF descriptor (e.g., cloud stream); fall back to cached temp file below.
+            } catch (_: Exception) {
+                // Non-seekable or quirked OEM descriptor (e.g., IOException/IllegalArgumentException); fall back to temp file.
                 directPfd?.closeQuietly()
-            } catch (e: Exception) {
-                directPfd?.closeQuietly()
-                return@withContext Result.failure(mapLoadError(e))
             }
 
             val tempResult = safManager.copyUriToTempFileSuspend(uri, prefix = "pdf_session_", suffix = ".pdf")
             val tempFile = tempResult.getOrElse { err ->
-                return@withContext Result.failure(mapLoadError(err))
+                return@withContext Result.failure(mapLoadError(err, fromRenderer = false))
             }
             openFromFile(tempFile, config = config, deleteFileOnClose = true)
         }
@@ -505,28 +504,25 @@ class PdfDocumentSession private constructor(
             }
         }
 
-        private fun mapLoadError(err: Throwable): PdfLoadException = when (err) {
+        internal fun mapLoadError(err: Throwable, fromRenderer: Boolean = true): PdfLoadException = when (err) {
             is PdfLoadException -> err
-            is SecurityException -> PdfLoadException(
-                PdfErrorCode.PASSWORD_PROTECTED,
-                PdfErrorCode.PASSWORD_PROTECTED.toVietnameseMessage(),
-                err
-            )
+            is SecurityException -> {
+                val code = if (fromRenderer) PdfErrorCode.PASSWORD_PROTECTED else PdfErrorCode.PERMISSION_DENIED
+                PdfLoadException(code, code.toVietnameseMessage(), err)
+            }
             is FileNotFoundException -> PdfLoadException(
                 PdfErrorCode.FILE_NOT_FOUND_OR_UNREADABLE,
                 PdfErrorCode.FILE_NOT_FOUND_OR_UNREADABLE.toVietnameseMessage(),
                 err
             )
-            is IOException -> PdfLoadException(
-                PdfErrorCode.CORRUPTED_OR_INVALID_PDF,
-                PdfErrorCode.CORRUPTED_OR_INVALID_PDF.toVietnameseMessage(),
-                err
-            )
-            else -> PdfLoadException(
-                PdfErrorCode.CORRUPTED_OR_INVALID_PDF,
-                err.message ?: PdfErrorCode.CORRUPTED_OR_INVALID_PDF.toVietnameseMessage(),
-                err
-            )
+            is IOException -> {
+                val code = if (fromRenderer) PdfErrorCode.CORRUPTED_OR_INVALID_PDF else PdfErrorCode.FILE_NOT_FOUND_OR_UNREADABLE
+                PdfLoadException(code, code.toVietnameseMessage(), err)
+            }
+            else -> {
+                val code = if (fromRenderer) PdfErrorCode.CORRUPTED_OR_INVALID_PDF else PdfErrorCode.FILE_NOT_FOUND_OR_UNREADABLE
+                PdfLoadException(code, err.message ?: code.toVietnameseMessage(), err)
+            }
         }
 
         private fun ParcelFileDescriptor.closeQuietly() {

@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.FileNotFoundException
+import java.io.IOException
 
 class PdfDocumentSessionTest {
 
@@ -155,5 +157,33 @@ class PdfDocumentSessionTest {
         assertFalse(PdfNormalizedRect(0.5f, 0.2f, 0.5f, 0.8f).isValid)
         assertFalse(PdfNormalizedRect(0.1f, 0.5f, 0.5f, 0.5005f).isValid)
         assertEquals(0f, PdfNormalizedRect(0.8f, 0.2f, 0.2f, 0.8f).width, 0.0001f)
+    }
+
+    @Test
+    fun mapLoadError_distinguishesRendererVsStreamErrors() {
+        assertEquals(
+            PdfErrorCode.PASSWORD_PROTECTED,
+            PdfDocumentSession.mapLoadError(SecurityException("pw"), fromRenderer = true).code
+        )
+        assertEquals(
+            PdfErrorCode.PERMISSION_DENIED,
+            PdfDocumentSession.mapLoadError(SecurityException("no perm"), fromRenderer = false).code
+        )
+        assertEquals(
+            PdfErrorCode.CORRUPTED_OR_INVALID_PDF,
+            PdfDocumentSession.mapLoadError(IOException("bad"), fromRenderer = true).code
+        )
+        assertEquals(
+            PdfErrorCode.FILE_NOT_FOUND_OR_UNREADABLE,
+            PdfDocumentSession.mapLoadError(IOException("stream"), fromRenderer = false).code
+        )
+        assertEquals(
+            PdfErrorCode.FILE_NOT_FOUND_OR_UNREADABLE,
+            PdfDocumentSession.mapLoadError(FileNotFoundException("missing"), fromRenderer = true).code
+        )
+        assertEquals(
+            PdfErrorCode.FILE_NOT_FOUND_OR_UNREADABLE,
+            PdfDocumentSession.mapLoadError(FileNotFoundException("missing"), fromRenderer = false).code
+        )
     }
 }

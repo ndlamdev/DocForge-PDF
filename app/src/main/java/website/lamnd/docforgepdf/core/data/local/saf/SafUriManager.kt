@@ -20,25 +20,28 @@ data class ResolvedPdfFile(
 class SafUriManager(private val context: Context) {
 
     fun getDisplayName(uri: Uri): String {
-        var name = "document.pdf"
         if (uri.scheme == "content") {
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (nameIndex != -1) {
-                        val displayName = cursor.getString(nameIndex)
-                        if (!displayName.isNullOrEmpty()) {
-                            name = displayName
-                        }
+            val queriedName = try {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (nameIndex != -1) cursor.getString(nameIndex) else null
+                    } else {
+                        null
                     }
                 }
+            } catch (_: Exception) {
+                null
             }
-        } else if (uri.scheme == "file") {
-            uri.lastPathSegment?.let {
-                if (it.isNotBlank()) name = it
-            }
+            if (!queriedName.isNullOrBlank()) return queriedName
         }
-        return name
+        return extractFallbackDisplayName(uri.lastPathSegment)
     }
 
     fun copyUriToTempFile(uri: Uri, prefix: String = "doc_", suffix: String? = null): File? {
@@ -139,6 +142,12 @@ class SafUriManager(private val context: Context) {
 
     companion object {
         private const val DEFAULT_BUFFER_SIZE_BYTES = 64 * 1024
+
+        internal fun extractFallbackDisplayName(lastPathSegment: String?): String {
+            val segment = lastPathSegment ?: return "document.pdf"
+            val name = segment.substringAfterLast('/').substringAfterLast(':').trim()
+            return name.ifEmpty { "document.pdf" }
+        }
     }
 
     private fun getExtensionFromUri(uri: Uri): String? {

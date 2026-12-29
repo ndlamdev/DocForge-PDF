@@ -240,4 +240,225 @@ class EditorCoreTest {
         assertEquals(60, undoCount)
         assertNull(capped.undo(2, cur))
     }
+
+    @Test
+    fun isErasableByEraser_onlyFreehandPenAndHighlighter() {
+        val pen = PdfAnnotation.Freehand(
+            points = listOf(NormalizedPoint(0.1f, 0.1f), NormalizedPoint(0.5f, 0.5f)),
+            colorArgb = 0xFF000000.toInt(),
+            strokeWidthRatio = 0.006f,
+            isHighlighter = false
+        )
+        val highlighter = pen.copy(isHighlighter = true, straightLine = true)
+        val shape = PdfAnnotation.Shape(
+            shapeType = ShapeType.RECTANGLE,
+            start = NormalizedPoint(0.1f, 0.1f),
+            end = NormalizedPoint(0.5f, 0.5f),
+            strokeColorArgb = 0xFF000000.toInt(),
+            strokeWidthRatio = 0.006f
+        )
+        val text = PdfAnnotation.Text(
+            text = "Hello",
+            bounds = NormalizedRect(0.2f, 0.2f, 0.6f, 0.3f),
+            fontSizeRatio = 0.03f,
+            colorArgb = 0xFF000000.toInt()
+        )
+        val redaction = PdfAnnotation.Redaction(rect = NormalizedRect(0.2f, 0.2f, 0.5f, 0.4f))
+        val signature = PdfAnnotation.Signature(
+            strokes = listOf(listOf(NormalizedPoint(0f, 0f), NormalizedPoint(1f, 1f))),
+            bounds = NormalizedRect(0.2f, 0.2f, 0.5f, 0.3f),
+            colorArgb = 0xFF000000.toInt(),
+            strokeWidthRatio = 0.005f
+        )
+        val stamp = PdfAnnotation.Stamp(
+            label = "APPROVED",
+            bounds = NormalizedRect(0.2f, 0.2f, 0.5f, 0.3f),
+            colorArgb = 0xFF16A34A.toInt()
+        )
+        val image = PdfAnnotation.ImageOverlay(
+            imagePath = "/tmp/sample.png",
+            bounds = NormalizedRect(0.2f, 0.2f, 0.5f, 0.5f),
+            aspectRatio = 1f
+        )
+
+        assertTrue(pen.isErasableByEraser)
+        assertTrue(highlighter.isErasableByEraser)
+        assertFalse(shape.isErasableByEraser)
+        assertFalse(text.isErasableByEraser)
+        assertFalse(redaction.isErasableByEraser)
+        assertFalse(signature.isErasableByEraser)
+        assertFalse(stamp.isErasableByEraser)
+        assertFalse(image.isErasableByEraser)
+    }
+
+    @Test
+    fun eraseAnnotationsSegment_onlyErasesFreehandAndHandlesFastCrossing() {
+        val pen = PdfAnnotation.Freehand(
+            id = "pen",
+            points = listOf(NormalizedPoint(0.1f, 0.5f), NormalizedPoint(0.9f, 0.5f)),
+            colorArgb = 0xFFE11D48.toInt(),
+            strokeWidthRatio = 0.006f
+        )
+        val highlighter = PdfAnnotation.Freehand(
+            id = "hl",
+            points = listOf(NormalizedPoint(0.1f, 0.52f), NormalizedPoint(0.9f, 0.52f)),
+            colorArgb = 0xFFFACC15.toInt(),
+            strokeWidthRatio = 0.024f,
+            isHighlighter = true,
+            straightLine = true
+        )
+        val shape = PdfAnnotation.Shape(
+            id = "shape",
+            shapeType = ShapeType.RECTANGLE,
+            start = NormalizedPoint(0.3f, 0.3f),
+            end = NormalizedPoint(0.7f, 0.7f),
+            strokeColorArgb = 0xFF2563EB.toInt(),
+            strokeWidthRatio = 0.006f
+        )
+        val text = PdfAnnotation.Text(
+            id = "text",
+            text = "Keep me",
+            bounds = NormalizedRect(0.35f, 0.45f, 0.65f, 0.55f),
+            fontSizeRatio = 0.03f,
+            colorArgb = 0xFF000000.toInt()
+        )
+        val redaction = PdfAnnotation.Redaction(id = "red", rect = NormalizedRect(0.4f, 0.4f, 0.6f, 0.6f))
+        val signature = PdfAnnotation.Signature(
+            id = "sig",
+            strokes = listOf(listOf(NormalizedPoint(0f, 0.5f), NormalizedPoint(1f, 0.5f))),
+            bounds = NormalizedRect(0.35f, 0.4f, 0.65f, 0.6f),
+            colorArgb = 0xFF1D4ED8.toInt(),
+            strokeWidthRatio = 0.005f
+        )
+        val stamp = PdfAnnotation.Stamp(
+            id = "stamp",
+            label = "DRAFT",
+            bounds = NormalizedRect(0.35f, 0.4f, 0.65f, 0.6f),
+            colorArgb = 0xFF64748B.toInt()
+        )
+        val image = PdfAnnotation.ImageOverlay(
+            id = "img",
+            imagePath = "/tmp/img.png",
+            bounds = NormalizedRect(0.35f, 0.4f, 0.65f, 0.6f),
+            aspectRatio = 1f
+        )
+
+        val all = listOf(pen, highlighter, shape, text, redaction, signature, stamp, image)
+        val protectedIds = setOf("shape", "text", "red", "sig", "stamp", "img")
+
+        // Fast vertical swipe crossing horizontally across the middle of everything
+        val partialResult = AnnotationGeometry.eraseAnnotationsSegment(
+            annotations = all,
+            from = NormalizedPoint(0.5f, 0.1f),
+            to = NormalizedPoint(0.5f, 0.9f),
+            eraserRadiusRatio = 0.04f,
+            pageAspectRatio = 1f,
+            mode = EraserMode.PARTIAL
+        )
+        assertTrue(protectedIds.all { id -> partialResult.any { it.id == id } })
+        val partialFreehands = partialResult.filterIsInstance<PdfAnnotation.Freehand>()
+        assertEquals(4, partialFreehands.size) // pen split into 2 + highlighter split into 2
+
+        val objectResult = AnnotationGeometry.eraseAnnotationsSegment(
+            annotations = all,
+            from = NormalizedPoint(0.5f, 0.1f),
+            to = NormalizedPoint(0.5f, 0.9f),
+            eraserRadiusRatio = 0.04f,
+            pageAspectRatio = 1f,
+            mode = EraserMode.OBJECT
+        )
+        assertEquals(protectedIds, objectResult.map { it.id }.toSet())
+        assertTrue(objectResult.none { it is PdfAnnotation.Freehand })
+    }
+
+    @Test
+    fun eraseFreehandSegment_partialOnRotatedStroke_bakesRotationAndPreservesVisualLine() {
+        val horizontalRotated90 = PdfAnnotation.Freehand(
+            points = listOf(NormalizedPoint(0.2f, 0.5f), NormalizedPoint(0.8f, 0.5f)),
+            colorArgb = 0xFF000000.toInt(),
+            strokeWidthRatio = 0.006f,
+            straightLine = true,
+            rotationDegrees = 90f
+        )
+        // Visually, rotated 90° around (0.5, 0.5) turns (0.2..0.8, 0.5) into vertical (0.5, 0.2..0.8).
+        val split = AnnotationGeometry.eraseFreehandSegment(
+            freehand = horizontalRotated90,
+            from = NormalizedPoint(0.45f, 0.5f),
+            to = NormalizedPoint(0.55f, 0.5f),
+            eraserRadiusRatio = 0.05f,
+            pageAspectRatio = 1f,
+            mode = EraserMode.PARTIAL
+        )
+        assertEquals(2, split.size)
+        for (piece in split) {
+            assertEquals(0f, piece.rotationDegrees, 0.001f)
+            for (pt in piece.points) {
+                assertEquals("Baked x should stay at 0.5", 0.5f, pt.x, 0.01f)
+            }
+        }
+        val firstYs = split[0].points.map { it.y }
+        val secondYs = split[1].points.map { it.y }
+        assertTrue(firstYs.max() < 0.46f)
+        assertTrue(secondYs.min() > 0.54f)
+    }
+
+    @Test
+    fun snapRotationDegrees_snapsNearCardinals() {
+        assertEquals(0f, AnnotationGeometry.snapRotationDegrees(0f), 0.001f)
+        assertEquals(0f, AnnotationGeometry.snapRotationDegrees(2.5f), 0.001f)
+        assertEquals(0f, AnnotationGeometry.snapRotationDegrees(358.2f), 0.001f)
+        assertEquals(0f, AnnotationGeometry.snapRotationDegrees(-1.5f), 0.001f)
+        assertEquals(90f, AnnotationGeometry.snapRotationDegrees(88f), 0.001f)
+        assertEquals(90f, AnnotationGeometry.snapRotationDegrees(92.9f), 0.001f)
+        assertEquals(180f, AnnotationGeometry.snapRotationDegrees(177.5f), 0.001f)
+        assertEquals(270f, AnnotationGeometry.snapRotationDegrees(-92f), 0.001f)
+        assertEquals(45f, AnnotationGeometry.snapRotationDegrees(45f), 0.001f)
+        assertEquals(12.5f, AnnotationGeometry.snapRotationDegrees(12.5f), 0.001f)
+    }
+
+    @Test
+    fun computeRotatedResizeRect_keepsOppositeCornerFixed() {
+        val startBox = NormalizedRect(0.3f, 0.4f, 0.7f, 0.6f)
+        val aspect = 0.707f
+        val angles = listOf(0f, 45f, 90f, 180f)
+
+        fun cornerWorld(rect: NormalizedRect, rotationDeg: Float, corner: AnnotationGeometry.ResizeCorner): Pair<Float, Float> {
+            val local = when (corner) {
+                AnnotationGeometry.ResizeCorner.TL -> rect.left to rect.top
+                AnnotationGeometry.ResizeCorner.TR -> rect.right to rect.top
+                AnnotationGeometry.ResizeCorner.BL -> rect.left to rect.bottom
+                AnnotationGeometry.ResizeCorner.BR -> rect.right to rect.bottom
+            }
+            val c = rect.center
+            val rad = Math.toRadians(rotationDeg.toDouble())
+            val dx = (local.first - c.x) * aspect
+            val dy = local.second - c.y
+            val rx = dx * kotlin.math.cos(rad).toFloat() - dy * kotlin.math.sin(rad).toFloat()
+            val ry = dx * kotlin.math.sin(rad).toFloat() + dy * kotlin.math.cos(rad).toFloat()
+            return (c.x + rx / aspect) to (c.y + ry)
+        }
+
+        val oppositeMap = mapOf(
+            AnnotationGeometry.ResizeCorner.TL to AnnotationGeometry.ResizeCorner.BR,
+            AnnotationGeometry.ResizeCorner.TR to AnnotationGeometry.ResizeCorner.BL,
+            AnnotationGeometry.ResizeCorner.BL to AnnotationGeometry.ResizeCorner.TR,
+            AnnotationGeometry.ResizeCorner.BR to AnnotationGeometry.ResizeCorner.TL
+        )
+
+        for (angle in angles) {
+            for ((dragged, opposite) in oppositeMap) {
+                val expectedFixed = cornerWorld(startBox, angle, opposite)
+                val resized = AnnotationGeometry.computeRotatedResizeRect(
+                    startBox = startBox,
+                    rotationDegrees = angle,
+                    corner = dragged,
+                    worldDx = 0.06f,
+                    worldDy = -0.04f,
+                    pageAspectRatio = aspect
+                )
+                val actualFixed = cornerWorld(resized, angle, opposite)
+                assertPairNear(expectedFixed, actualFixed, eps = 0.001f)
+            }
+        }
+    }
 }

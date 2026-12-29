@@ -16,6 +16,8 @@ object AnnotationGeometry {
     const val OVAL_KAPPA = 0.5522848f
     private const val MIN_BOUND_SIZE = 0.025f
 
+    enum class ResizeCorner { TL, TR, BL, BR }
+
     data class CubicSegment(
         val c1x: Float,
         val c1y: Float,
@@ -158,9 +160,17 @@ object AnnotationGeometry {
         center: NormalizedPoint,
         rotationDegrees: Float,
         pageAspectRatio: Float
+    ): NormalizedPoint = rotatePointIsotropic(point, center, -rotationDegrees, pageAspectRatio)
+
+    /** Rotates [point] around [center] by [+rotationDegrees] in isotropic page space. */
+    private fun rotatePointIsotropic(
+        point: NormalizedPoint,
+        center: NormalizedPoint,
+        rotationDegrees: Float,
+        pageAspectRatio: Float
     ): NormalizedPoint {
         if (abs(rotationDegrees) < 0.01f) return point
-        val rad = -rotationDegrees * (PI / 180.0)
+        val rad = rotationDegrees * (PI / 180.0)
         val cosR = cos(rad).toFloat()
         val sinR = sin(rad).toFloat()
         val dx = (point.x - center.x) * pageAspectRatio
@@ -168,6 +178,56 @@ object AnnotationGeometry {
         val rx = dx * cosR - dy * sinR
         val ry = dx * sinR + dy * cosR
         return NormalizedPoint(center.x + rx / pageAspectRatio, center.y + ry)
+    }
+
+    private fun orientation(ax: Float, ay: Float, bx: Float, by: Float, cx: Float, cy: Float): Float =
+        (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+
+    private fun onSegment(ax: Float, ay: Float, bx: Float, by: Float, px: Float, py: Float): Boolean =
+        px in (min(ax, bx) - 1e-6f)..(max(ax, bx) + 1e-6f) &&
+            py in (min(ay, by) - 1e-6f)..(max(ay, by) + 1e-6f)
+
+    private fun segmentsIntersect(
+        a1x: Float, a1y: Float, a2x: Float, a2y: Float,
+        b1x: Float, b1y: Float, b2x: Float, b2y: Float
+    ): Boolean {
+        val o1 = orientation(a1x, a1y, a2x, a2y, b1x, b1y)
+        val o2 = orientation(a1x, a1y, a2x, a2y, b2x, b2y)
+        val o3 = orientation(b1x, b1y, b2x, b2y, a1x, a1y)
+        val o4 = orientation(b1x, b1y, b2x, b2y, a2x, a2y)
+
+        if ((o1 > 0f && o2 < 0f || o1 < 0f && o2 > 0f) &&
+            (o3 > 0f && o4 < 0f || o3 < 0f && o4 > 0f)
+        ) {
+            return true
+        }
+        val eps = 1e-6f
+        if (abs(o1) <= eps && onSegment(a1x, a1y, a2x, a2y, b1x, b1y)) return true
+        if (abs(o2) <= eps && onSegment(a1x, a1y, a2x, a2y, b2x, b2y)) return true
+        if (abs(o3) <= eps && onSegment(b1x, b1y, b2x, b2y, a1x, a1y)) return true
+        if (abs(o4) <= eps && onSegment(b1x, b1y, b2x, b2y, a2x, a2y)) return true
+        return false
+    }
+
+    private fun segmentToSegmentDistIsotropic(
+        a1: NormalizedPoint,
+        a2: NormalizedPoint,
+        b1: NormalizedPoint,
+        b2: NormalizedPoint,
+        aspect: Float
+    ): Float {
+        if (segmentsIntersect(
+                a1.x * aspect, a1.y, a2.x * aspect, a2.y,
+                b1.x * aspect, b1.y, b2.x * aspect, b2.y
+            )
+        ) {
+            return 0f
+        }
+        val d1 = pointToSegmentDistIsotropic(a1, b1, b2, aspect)
+        val d2 = pointToSegmentDistIsotropic(a2, b1, b2, aspect)
+        val d3 = pointToSegmentDistIsotropic(b1, a1, a2, aspect)
+        val d4 = pointToSegmentDistIsotropic(b2, a1, a2, aspect)
+        return min(min(d1, d2), min(d3, d4))
     }
 
     private fun pointToSegmentDistIsotropic(
@@ -289,37 +349,74 @@ object AnnotationGeometry {
     }
 
     /**
-     * Cuts points/segments inside eraser circle (isotropic page coords) from a Freehand stroke,
-     * returning 0..N vector sub-strokes. Returns the original stroke wrapped in a list if untouched.
+     * Erases a Freehand stroke along the swept eraser segment [from]..[to] in isotropic page coords.
+     * In [EraserMode.PARTIAL], splits into 0..N sub-strokes (baking any rotation so pieces stay put).
+     * In [EraserMode.OBJECT], removes the entire stroke on intersection.
+     * Returns the original stroke wrapped in a list if untouched.
      */
-    fun erasePartialFreehand(
+    fun eraseFreehandSegment(
         freehand: PdfAnnotation.Freehand,
-        eraserCenter: NormalizedPoint,
+        from: NormalizedPoint,
+        to: NormalizedPoint,
         eraserRadiusRatio: Float,
-        pageAspectRatio: Float
+        pageAspectRatio: Float,
+        mode: EraserMode
     ): List<PdfAnnotation.Freehand> {
-        val pts = if (freehand.straightLine && freehand.points.size >= 2) {
-            subdivideLine(freehand.points.first(), freehand.points.last(), 40)
+        val aspect = pageAspectRatio.coerceAtLeast(0.1f)
+        val box = boundingBox(freehand)
+        val effectiveRadius = (eraserRadiusRatio + freehand.strokeWidthRatio * 0.5f) * aspect
+        val localFrom = unrotatePoint(from, box.center, freehand.rotationDegrees, aspect)
+        val localTo = unrotatePoint(to, box.center, freehand.rotationDegrees, aspect)
+
+        // Fast AABB rejection
+        val marginX = effectiveRadius / aspect
+        val marginY = effectiveRadius
+        if (max(localFrom.x, localTo.x) < box.left - marginX ||
+            min(localFrom.x, localTo.x) > box.right + marginX ||
+            max(localFrom.y, localTo.y) < box.top - marginY ||
+            min(localFrom.y, localTo.y) > box.bottom + marginY
+        ) {
+            return listOf(freehand)
+        }
+
+        val rawPts = if (freehand.straightLine && freehand.points.size >= 2) {
+            listOf(freehand.points.first(), freehand.points.last())
         } else {
-            subdivideLongSegments(freehand.points, 0.012f)
+            freehand.points
+        }
+        if (rawPts.isEmpty()) return emptyList()
+
+        if (mode == EraserMode.OBJECT) {
+            val hit = if (rawPts.size == 1) {
+                pointToSegmentDistIsotropic(rawPts[0], localFrom, localTo, aspect) <= effectiveRadius
+            } else {
+                var intersected = false
+                for (i in 0 until rawPts.size - 1) {
+                    if (segmentToSegmentDistIsotropic(rawPts[i], rawPts[i + 1], localFrom, localTo, aspect) <= effectiveRadius) {
+                        intersected = true
+                        break
+                    }
+                }
+                intersected
+            }
+            return if (hit) emptyList() else listOf(freehand)
+        }
+
+        val pts = if (freehand.straightLine && freehand.points.size >= 2) {
+            val dist = hypot((rawPts[1].x - rawPts[0].x) * aspect, rawPts[1].y - rawPts[0].y)
+            val steps = max(8, (dist / 0.008f).toInt())
+            subdivideLine(rawPts[0], rawPts[1], steps)
+        } else {
+            subdivideLongSegments(rawPts, 0.008f)
         }
         if (pts.isEmpty()) return emptyList()
-
-        val aspect = pageAspectRatio.coerceAtLeast(0.1f)
-        val effectiveRadius = (eraserRadiusRatio + freehand.strokeWidthRatio * 0.5f) * aspect
-        val localCenter = unrotatePoint(
-            eraserCenter,
-            boundingBox(freehand).center,
-            freehand.rotationDegrees,
-            aspect
-        )
 
         var anyRemoved = false
         val runs = mutableListOf<MutableList<NormalizedPoint>>()
         var current = mutableListOf<NormalizedPoint>()
 
         for (p in pts) {
-            val d = hypot((p.x - localCenter.x) * aspect, p.y - localCenter.y)
+            val d = pointToSegmentDistIsotropic(p, localFrom, localTo, aspect)
             if (d <= effectiveRadius) {
                 anyRemoved = true
                 if (current.size >= 2) {
@@ -337,13 +434,66 @@ object AnnotationGeometry {
         if (!anyRemoved) return listOf(freehand)
         if (runs.isEmpty()) return emptyList()
 
+        val hasRotation = abs(freehand.rotationDegrees) >= 0.01f
         return runs.map { runPts ->
+            val bakedPts = if (hasRotation) {
+                runPts.map { rotatePointIsotropic(it, box.center, freehand.rotationDegrees, aspect) }
+            } else {
+                runPts
+            }
             freehand.copy(
                 id = UUID.randomUUID().toString(),
-                points = simplifyRdp(runPts, epsilon = 0.0008f),
-                straightLine = false
+                points = simplifyRdp(bakedPts, epsilon = 0.0008f),
+                straightLine = false,
+                rotationDegrees = if (hasRotation) 0f else freehand.rotationDegrees
             )
         }
+    }
+
+    /**
+     * Cuts points/segments inside eraser circle (isotropic page coords) from a Freehand stroke,
+     * returning 0..N vector sub-strokes. Returns the original stroke wrapped in a list if untouched.
+     */
+    fun erasePartialFreehand(
+        freehand: PdfAnnotation.Freehand,
+        eraserCenter: NormalizedPoint,
+        eraserRadiusRatio: Float,
+        pageAspectRatio: Float
+    ): List<PdfAnnotation.Freehand> = eraseFreehandSegment(
+        freehand = freehand,
+        from = eraserCenter,
+        to = eraserCenter,
+        eraserRadiusRatio = eraserRadiusRatio,
+        pageAspectRatio = pageAspectRatio,
+        mode = EraserMode.PARTIAL
+    )
+
+    /**
+     * Erases only erasable annotations ([PdfAnnotation.isErasableByEraser], i.e. Freehand pen &
+     * highlighter) intersecting the segment [from]..[to]. All other object types stay untouched.
+     */
+    fun eraseAnnotationsSegment(
+        annotations: List<PdfAnnotation>,
+        from: NormalizedPoint,
+        to: NormalizedPoint,
+        eraserRadiusRatio: Float,
+        pageAspectRatio: Float,
+        mode: EraserMode
+    ): List<PdfAnnotation> {
+        var changed = false
+        val result = ArrayList<PdfAnnotation>(annotations.size)
+        for (ann in annotations) {
+            if (!ann.isErasableByEraser || ann !is PdfAnnotation.Freehand) {
+                result.add(ann)
+                continue
+            }
+            val res = eraseFreehandSegment(ann, from, to, eraserRadiusRatio, pageAspectRatio, mode)
+            if (res.size != 1 || res[0] !== ann) {
+                changed = true
+            }
+            result.addAll(res)
+        }
+        return if (changed) result else annotations
     }
 
     private fun subdivideLine(
@@ -449,6 +599,89 @@ object AnnotationGeometry {
             is PdfAnnotation.Stamp -> annotation.copy(bounds = clamped)
             is PdfAnnotation.ImageOverlay -> annotation.copy(bounds = clamped)
         }
+    }
+
+    /** Normalizes [rawDegrees] to [0, 360) and snaps within [snapThreshold] of 0/90/180/270°. */
+    fun snapRotationDegrees(rawDegrees: Float, snapThreshold: Float = 3f): Float {
+        val norm = ((rawDegrees % 360f) + 360f) % 360f
+        return when {
+            norm <= snapThreshold || norm >= 360f - snapThreshold -> 0f
+            abs(norm - 90f) <= snapThreshold -> 90f
+            abs(norm - 180f) <= snapThreshold -> 180f
+            abs(norm - 270f) <= snapThreshold -> 270f
+            else -> norm
+        }
+    }
+
+    /**
+     * Computes a resized unrotated bounding box for dragging [corner] by world-space ([worldDx], [worldDy])
+     * while keeping the opposite corner fixed in world space when rotated by [rotationDegrees].
+     */
+    fun computeRotatedResizeRect(
+        startBox: NormalizedRect,
+        rotationDegrees: Float,
+        corner: ResizeCorner,
+        worldDx: Float,
+        worldDy: Float,
+        pageAspectRatio: Float
+    ): NormalizedRect {
+        val aspect = pageAspectRatio.coerceAtLeast(0.1f)
+        val rad = -rotationDegrees * (PI / 180.0)
+        val cosR = cos(rad).toFloat()
+        val sinR = sin(rad).toFloat()
+        val dxIso = worldDx * aspect
+        val dyIso = worldDy
+        val ldx = (dxIso * cosR - dyIso * sinR) / aspect
+        val ldy = dxIso * sinR + dyIso * cosR
+
+        val newLocal = when (corner) {
+            ResizeCorner.TL -> NormalizedRect(
+                left = min(startBox.right - MIN_BOUND_SIZE, startBox.left + ldx),
+                top = min(startBox.bottom - MIN_BOUND_SIZE, startBox.top + ldy),
+                right = startBox.right,
+                bottom = startBox.bottom
+            )
+
+            ResizeCorner.TR -> NormalizedRect(
+                left = startBox.left,
+                top = min(startBox.bottom - MIN_BOUND_SIZE, startBox.top + ldy),
+                right = max(startBox.left + MIN_BOUND_SIZE, startBox.right + ldx),
+                bottom = startBox.bottom
+            )
+
+            ResizeCorner.BL -> NormalizedRect(
+                left = min(startBox.right - MIN_BOUND_SIZE, startBox.left + ldx),
+                top = startBox.top,
+                right = startBox.right,
+                bottom = max(startBox.top + MIN_BOUND_SIZE, startBox.bottom + ldy)
+            )
+
+            ResizeCorner.BR -> NormalizedRect(
+                left = startBox.left,
+                top = startBox.top,
+                right = max(startBox.left + MIN_BOUND_SIZE, startBox.right + ldx),
+                bottom = max(startBox.top + MIN_BOUND_SIZE, startBox.bottom + ldy)
+            )
+        }
+
+        if (abs(rotationDegrees) < 0.01f) return newLocal
+
+        val dcxLocal = newLocal.center.x - startBox.center.x
+        val dcyLocal = newLocal.center.y - startBox.center.y
+        val posRad = rotationDegrees * (PI / 180.0)
+        val pCos = cos(posRad).toFloat()
+        val pSin = sin(posRad).toFloat()
+        val dcxWorld = (dcxLocal * aspect * pCos - dcyLocal * pSin) / aspect
+        val dcyWorld = dcxLocal * aspect * pSin + dcyLocal * pCos
+        val shiftX = dcxWorld - dcxLocal
+        val shiftY = dcyWorld - dcyLocal
+
+        return NormalizedRect(
+            left = newLocal.left + shiftX,
+            top = newLocal.top + shiftY,
+            right = newLocal.right + shiftX,
+            bottom = newLocal.bottom + shiftY
+        )
     }
 
     fun rotateAnnotation(annotation: PdfAnnotation, degrees: Float): PdfAnnotation {

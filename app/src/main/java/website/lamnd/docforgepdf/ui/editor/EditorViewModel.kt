@@ -128,6 +128,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private var loadJob: Job? = null
     private var zoomRenderJob: Job? = null
     private var pendingTransformSnapshot: List<PdfAnnotation>? = null
+    private var pendingEraserSnapshot: List<PdfAnnotation>? = null
 
     init {
         viewModelScope.launch {
@@ -470,7 +471,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             current + updated
         }
-        commitPageAnnotations(state.currentPageIndex, current, after, selectedId = null)
+        val nextSelected = if (exists && state.selectedAnnotationId == updated.id) updated.id else null
+        commitPageAnnotations(state.currentPageIndex, current, after, selectedId = nextSelected)
     }
 
     fun selectAnnotationAt(point: NormalizedPoint, pageAspectRatio: Float): PdfAnnotation? {
@@ -553,6 +555,61 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         commitPageAnnotations(state.currentPageIndex, before, emptyList(), selectedId = null)
     }
 
+    fun beginEraserStroke() {
+        pendingEraserSnapshot = _uiState.value.currentAnnotations.toList()
+    }
+
+    fun eraseSegmentLive(from: NormalizedPoint, to: NormalizedPoint, pageAspectRatio: Float) {
+        val state = _uiState.value
+        val before = state.currentAnnotations
+        if (before.isEmpty()) return
+        val after = AnnotationGeometry.eraseAnnotationsSegment(
+            annotations = before,
+            from = from,
+            to = to,
+            eraserRadiusRatio = state.eraserRadiusRatio,
+            pageAspectRatio = pageAspectRatio,
+            mode = state.eraserMode
+        )
+        if (after !== before && after != before) {
+            _uiState.update { s ->
+                s.copy(
+                    annotationsByPage = s.annotationsByPage + (s.currentPageIndex to after),
+                    selectedAnnotationId = null,
+                    hasUnsavedChanges = true
+                )
+            }
+        }
+    }
+
+    fun commitEraserStroke() {
+        val before = pendingEraserSnapshot ?: return
+        pendingEraserSnapshot = null
+        val state = _uiState.value
+        if (before != state.currentAnnotations) {
+            history.pushSnapshot(state.currentPageIndex, before)
+            _uiState.update { s ->
+                s.copy(
+                    canUndo = history.canUndo(s.currentPageIndex),
+                    canRedo = history.canRedo(s.currentPageIndex)
+                )
+            }
+        }
+    }
+
+    fun cancelEraserStroke() {
+        val before = pendingEraserSnapshot ?: return
+        pendingEraserSnapshot = null
+        val state = _uiState.value
+        if (before != state.currentAnnotations) {
+            _uiState.update { s ->
+                s.copy(
+                    annotationsByPage = s.annotationsByPage + (s.currentPageIndex to before)
+                )
+            }
+        }
+    }
+
     fun applyEraserStroke(points: List<NormalizedPoint>, pageAspectRatio: Float) {
         if (points.isEmpty()) return
         val state = _uiState.value
@@ -562,21 +619,15 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val radius = state.eraserRadiusRatio
         var working = before
 
-        for (pt in points) {
-            working = when (state.eraserMode) {
-                EraserMode.OBJECT -> working.filterNot {
-                    AnnotationGeometry.hitTest(it, pt, pageAspectRatio, toleranceRatio = radius)
-                }
-
-                EraserMode.PARTIAL -> working.flatMap { ann ->
-                    if (ann is PdfAnnotation.Freehand) {
-                        AnnotationGeometry.erasePartialFreehand(ann, pt, radius, pageAspectRatio)
-                    } else if (AnnotationGeometry.hitTest(ann, pt, pageAspectRatio, toleranceRatio = radius)) {
-                        emptyList()
-                    } else {
-                        listOf(ann)
-                    }
-                }
+        if (points.size == 1) {
+            working = AnnotationGeometry.eraseAnnotationsSegment(
+                working, points[0], points[0], radius, pageAspectRatio, state.eraserMode
+            )
+        } else {
+            for (i in 0 until points.size - 1) {
+                working = AnnotationGeometry.eraseAnnotationsSegment(
+                    working, points[i], points[i + 1], radius, pageAspectRatio, state.eraserMode
+                )
             }
         }
 

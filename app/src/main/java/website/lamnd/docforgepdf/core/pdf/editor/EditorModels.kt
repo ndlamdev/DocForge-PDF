@@ -102,6 +102,8 @@ sealed interface PdfAnnotation {
     val id: String
     val opacity: Float
     val rotationDegrees: Float
+    val isErasableByEraser: Boolean
+        get() = this is Freehand
 
     data class Freehand(
         override val id: String = UUID.randomUUID().toString(),

@@ -9,7 +9,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -367,7 +366,6 @@ fun TextAnnotationSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SignaturePadDialog(
     savedSignatures: List<SavedSignature>,
@@ -838,7 +836,6 @@ fun PageStripSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExportPdfDialog(
     defaultFileName: String,

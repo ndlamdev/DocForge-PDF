@@ -571,7 +571,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             pageAspectRatio = pageAspectRatio,
             mode = state.eraserMode
         )
-        if (after !== before && after != before) {
+        if (after != before && after != before) {
             _uiState.update { s ->
                 s.copy(
                     annotationsByPage = s.annotationsByPage + (s.currentPageIndex to after),

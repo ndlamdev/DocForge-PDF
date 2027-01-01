@@ -370,11 +370,10 @@ object AnnotationGeometry {
 
         // Fast AABB rejection
         val marginX = effectiveRadius / aspect
-        val marginY = effectiveRadius
         if (max(localFrom.x, localTo.x) < box.left - marginX ||
             min(localFrom.x, localTo.x) > box.right + marginX ||
-            max(localFrom.y, localTo.y) < box.top - marginY ||
-            min(localFrom.y, localTo.y) > box.bottom + marginY
+            max(localFrom.y, localTo.y) < box.top - effectiveRadius ||
+            min(localFrom.y, localTo.y) > box.bottom + effectiveRadius
         ) {
             return listOf(freehand)
         }
@@ -630,9 +629,8 @@ object AnnotationGeometry {
         val cosR = cos(rad).toFloat()
         val sinR = sin(rad).toFloat()
         val dxIso = worldDx * aspect
-        val dyIso = worldDy
-        val ldx = (dxIso * cosR - dyIso * sinR) / aspect
-        val ldy = dxIso * sinR + dyIso * cosR
+        val ldx = (dxIso * cosR - worldDy * sinR) / aspect
+        val ldy = dxIso * sinR + worldDy * cosR
 
         val newLocal = when (corner) {
             ResizeCorner.TL -> NormalizedRect(

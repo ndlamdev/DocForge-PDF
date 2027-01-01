@@ -58,6 +58,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import website.lamnd.docforgepdf.core.pdf.editor.NormalizedPoint
 import website.lamnd.docforgepdf.core.pdf.editor.PdfAnnotation
 import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
+import website.lamnd.docforgepdf.core.ui.theme.FontScaleDefaults
+import website.lamnd.docforgepdf.core.ui.theme.ProvideCappedFontScale
 import website.lamnd.docforgepdf.ui.common.component.AppEmptyState
 import website.lamnd.docforgepdf.ui.common.dialog.AppConfirmDeleteDialog
 import website.lamnd.docforgepdf.ui.common.dialog.AppErrorDialog
@@ -131,41 +133,51 @@ fun EditorScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    if (uiState.sourceFile != null) {
-                        Column {
+                    ProvideCappedFontScale(FontScaleDefaults.MAX_BADGE_FONT_SCALE) {
+                        if (uiState.sourceFile != null) {
+                            Column {
+                                Text(
+                                    text = uiState.originalFileName.ifBlank { "Chỉnh sửa PDF" },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = FeatureTheme.Editor.containerColor(),
+                                    modifier = Modifier.clickable { showPageStrip = true }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "Trang ${uiState.currentPageIndex + 1} / ${uiState.totalPages}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = FeatureTheme.Editor.onContainerColor(),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = "Chọn trang",
+                                            modifier = Modifier.size(14.dp),
+                                            tint = FeatureTheme.Editor.onContainerColor()
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
                             Text(
-                                text = uiState.originalFileName.ifBlank { "Chỉnh sửa PDF" },
-                                style = MaterialTheme.typography.titleSmall,
+                                text = "Chỉnh sửa PDF",
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = FeatureTheme.Editor.containerColor(),
-                                modifier = Modifier.clickable { showPageStrip = true }
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "Trang ${uiState.currentPageIndex + 1} / ${uiState.totalPages}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = FeatureTheme.Editor.onContainerColor()
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = "Chọn trang",
-                                        modifier = Modifier.size(14.dp),
-                                        tint = FeatureTheme.Editor.onContainerColor()
-                                    )
-                                }
-                            }
                         }
-                    } else {
-                        Text("Chỉnh sửa PDF", fontWeight = FontWeight.Bold)
                     }
                 },
                 navigationIcon = {

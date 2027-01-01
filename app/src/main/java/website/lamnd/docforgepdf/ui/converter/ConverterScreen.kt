@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,11 +49,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import website.lamnd.docforgepdf.core.share.ProjectShareEngine
 import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
+import website.lamnd.docforgepdf.core.ui.theme.FontScaleDefaults
+import website.lamnd.docforgepdf.core.ui.theme.ProvideCappedFontScale
 import website.lamnd.docforgepdf.ui.common.component.AppEmptyState
 import website.lamnd.docforgepdf.ui.help.InputNameFileDialog
 
@@ -135,7 +140,16 @@ fun ConverterScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Chuyển đổi sang PDF", fontWeight = FontWeight.Bold) },
+                title = {
+                    ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                        Text(
+                            text = "Chuyển đổi sang PDF",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                },
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
@@ -172,33 +186,35 @@ fun ConverterScreen(
             )
 
             if (uiState.isEmpty) {
-                Box(modifier = Modifier.weight(1f)) {
-                    AppEmptyState(
-                        icon = Icons.Rounded.Transform,
-                        title = "Chọn ảnh hoặc tài liệu",
-                        description = "Hỗ trợ: JPG, PNG, WEBP, BMP, GIF, HEIC, DOCX, XLSX, PPTX, TXT, MD, CSV, HTML",
-                        buttonText = "Chọn tài liệu / Ảnh",
-                        onButtonClick = { documentPicker.launch(arrayOf("*/*")) },
-                        containerColor = FeatureTheme.Converter.containerColor(),
-                        onContainerColor = FeatureTheme.Converter.onContainerColor(),
-                        buttonColor = FeatureTheme.Converter.primary
-                    )
-                    OutlinedButton(
-                        onClick = { imagePicker.launch("image/*") },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AddPhotoAlternate,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Chọn nhanh hình ảnh")
+                AppEmptyState(
+                    icon = Icons.Rounded.Transform,
+                    title = "Chọn ảnh hoặc tài liệu",
+                    description = "Hỗ trợ: JPG, PNG, WEBP, BMP, GIF, HEIC, DOCX, XLSX, PPTX, TXT, MD, CSV, HTML",
+                    buttonText = "Chọn tài liệu / Ảnh",
+                    onButtonClick = { documentPicker.launch(arrayOf("*/*")) },
+                    containerColor = FeatureTheme.Converter.containerColor(),
+                    onContainerColor = FeatureTheme.Converter.onContainerColor(),
+                    buttonColor = FeatureTheme.Converter.primary,
+                    modifier = Modifier.weight(1f),
+                    secondaryAction = {
+                        OutlinedButton(
+                            onClick = { imagePicker.launch("image/*") },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AddPhotoAlternate,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Chọn nhanh hình ảnh",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
-                }
+                )
             } else {
                 Row(
                     modifier = Modifier
@@ -211,7 +227,10 @@ fun ConverterScreen(
                         text = "${uiState.items.size} tệp đã chọn",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = FeatureTheme.Converter.primary
+                        color = FeatureTheme.Converter.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -302,7 +321,7 @@ fun ConverterScreen(
                         onClick = { showNameDialog = true },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp),
+                            .heightIn(min = 52.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = FeatureTheme.Converter.primary,
@@ -316,7 +335,10 @@ fun ConverterScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Chuyển đổi sang PDF (${uiState.items.size} tệp)",
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }

@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,11 +18,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignLeft
@@ -76,6 +80,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import website.lamnd.docforgepdf.core.pdf.editor.EditorTool
 import website.lamnd.docforgepdf.core.pdf.editor.EraserMode
@@ -84,6 +89,9 @@ import website.lamnd.docforgepdf.core.pdf.editor.ShapeType
 import website.lamnd.docforgepdf.core.pdf.editor.StrokeStyle
 import website.lamnd.docforgepdf.core.pdf.editor.TextAlignMode
 import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
+import website.lamnd.docforgepdf.core.ui.theme.FontScaleDefaults
+import website.lamnd.docforgepdf.core.ui.theme.ProvideCappedFontScale
+import website.lamnd.docforgepdf.core.ui.theme.isLargeFontScale
 import kotlin.math.roundToInt
 
 val EditorColorPalette = listOf(
@@ -118,6 +126,7 @@ private val toolDockItems = listOf(
     ToolDockItem(EditorTool.IMAGE, "Ảnh", Icons.Rounded.AddPhotoAlternate)
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditorToolDock(
     uiState: EditorUiState,
@@ -184,6 +193,8 @@ fun EditorToolDock(
         else -> uiState.strokeStyle
     }
 
+    val largeFont = isLargeFontScale()
+
     Surface(
         tonalElevation = 6.dp,
         shadowElevation = 10.dp,
@@ -206,7 +217,10 @@ fun EditorToolDock(
                     },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
                 Icon(
                     imageVector = if (propertiesExpanded) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
@@ -233,22 +247,22 @@ fun EditorToolDock(
 
                     // Eraser controls
                     if (effectiveTool == EditorTool.ERASER) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically
                         ) {
                             FilterChip(
                                 selected = uiState.eraserMode == EraserMode.PARTIAL,
                                 onClick = { onEraserModeChange(EraserMode.PARTIAL) },
-                                label = { Text("Cắt đoạn") }
+                                label = { Text("Cắt đoạn", maxLines = 1, softWrap = false) }
                             )
                             FilterChip(
                                 selected = uiState.eraserMode == EraserMode.OBJECT,
                                 onClick = { onEraserModeChange(EraserMode.OBJECT) },
-                                label = { Text("Nguyên nét") }
+                                label = { Text("Nguyên nét", maxLines = 1, softWrap = false) }
                             )
-                            Spacer(modifier = Modifier.weight(1f))
                             TextButton(onClick = onRequestClearPage) {
                                 Icon(
                                     Icons.Rounded.DeleteSweep,
@@ -257,15 +271,25 @@ fun EditorToolDock(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Xóa trang", color = MaterialTheme.colorScheme.error)
+                                Text(
+                                    text = "Xóa trang",
+                                    color = MaterialTheme.colorScheme.error,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "Cỡ tẩy",
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.width(52.dp)
-                            )
+                            ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                                Text(
+                                    "Cỡ tẩy",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.widthIn(min = 52.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
                             val eraserSliderState = rememberSliderState(
                                 value = uiState.eraserRadiusRatio,
                                 trackRange = 0.014f..0.08f
@@ -276,24 +300,34 @@ fun EditorToolDock(
                                 onValueChange = onEraserRadiusChange,
                                 modifier = Modifier.weight(1f)
                             )
-                            Text(
-                                "${(uiState.eraserRadiusRatio * 1000).roundToInt()}",
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.width(40.dp),
-                                textAlign = TextAlign.Right
-                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                                Text(
+                                    "${(uiState.eraserRadiusRatio * 1000).roundToInt()}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.widthIn(min = 36.dp),
+                                    textAlign = TextAlign.Right
+                                )
+                            }
                         }
                     } else if (effectiveTool == EditorTool.REDACTION) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             FilterChip(
                                 selected = !uiState.redactionIsWhiteout,
                                 onClick = { if (uiState.redactionIsWhiteout) onToggleRedactionWhiteout() },
-                                label = { Text("Che đen bảo mật") }
+                                label = { Text("Che đen bảo mật", maxLines = 1, softWrap = false) }
                             )
                             FilterChip(
                                 selected = uiState.redactionIsWhiteout,
                                 onClick = { if (!uiState.redactionIsWhiteout) onToggleRedactionWhiteout() },
-                                label = { Text("Xóa trắng") }
+                                label = { Text("Xóa trắng", maxLines = 1, softWrap = false) }
                             )
                         }
                     } else {
@@ -412,6 +446,35 @@ fun EditorToolDock(
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (effectiveTool == EditorTool.PEN || effectiveTool == EditorTool.SHAPE) {
+                                    if (!largeFont) {
+                                        listOf(
+                                            StrokeStyle.SOLID to "Liền",
+                                            StrokeStyle.DASHED to "Đứt",
+                                            StrokeStyle.DOTTED to "Chấm"
+                                        ).forEach { [style, label] ->
+                                            FilterChip(
+                                                selected = activeStyle == style,
+                                                onClick = { onStrokeStyleChange(style) },
+                                                label = {
+                                                    Text(
+                                                        label,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if ((effectiveTool == EditorTool.PEN || effectiveTool == EditorTool.SHAPE) && largeFont) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     listOf(
                                         StrokeStyle.SOLID to "Liền",
                                         StrokeStyle.DASHED to "Đứt",
@@ -423,7 +486,9 @@ fun EditorToolDock(
                                             label = {
                                                 Text(
                                                     label,
-                                                    style = MaterialTheme.typography.labelSmall
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 1,
+                                                    softWrap = false
                                                 )
                                             }
                                         )
@@ -552,11 +617,16 @@ fun EditorToolDock(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    "Cỡ chữ",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.width(50.dp)
-                                )
+                                ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                                    Text(
+                                        "Cỡ chữ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.widthIn(min = 50.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
                                 val textSizeSliderState = rememberSliderState(
                                     value = size,
                                     trackRange = 0.016f..0.09f
@@ -576,12 +646,17 @@ fun EditorToolDock(
                                     },
                                     modifier = Modifier.weight(1f)
                                 )
-                                Text(
-                                    "${(textSizeSliderState.value * 595).roundToInt()} pt",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.width(45.dp),
-                                    textAlign = TextAlign.Right
-                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                                    Text(
+                                        "${(textSizeSliderState.value * 595).roundToInt()} pt",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.widthIn(min = 42.dp),
+                                        textAlign = TextAlign.Right
+                                    )
+                                }
                             }
                         }
 
@@ -599,11 +674,16 @@ fun EditorToolDock(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    "Độ mờ",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.width(50.dp)
-                                )
+                                ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                                    Text(
+                                        "Độ mờ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.widthIn(min = 50.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
                                 val opacitySliderState = rememberSliderState(
                                     value = activeOpacity,
                                     trackRange = 0.15f..1f
@@ -614,12 +694,17 @@ fun EditorToolDock(
                                     onValueChange = onOpacityChange,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Text(
-                                    "${(activeOpacity * 100).roundToInt()}%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.width(45.dp),
-                                    textAlign = TextAlign.Right
-                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                                    Text(
+                                        "${(activeOpacity * 100).roundToInt()}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.widthIn(min = 42.dp),
+                                        textAlign = TextAlign.Right
+                                    )
+                                }
                             }
                         }
                     }
@@ -667,12 +752,16 @@ fun EditorToolDock(
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = item.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                            color = fg
-                        )
+                        ProvideCappedFontScale(FontScaleDefaults.MAX_BADGE_FONT_SCALE) {
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                color = fg,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
@@ -726,7 +815,14 @@ private fun ShapePickerRow(
                         modifier = Modifier.size(16.dp)
                     )
                 },
-                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                label = {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             )
         }
     }
@@ -762,7 +858,10 @@ private fun SimpleHsvColorDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -77,6 +77,8 @@ import website.lamnd.docforgepdf.core.pdf.editor.PdfCoordinateMapper
 import website.lamnd.docforgepdf.core.pdf.editor.SharedCanvasRenderer
 import website.lamnd.docforgepdf.core.pdf.editor.StrokeStyle
 import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
+import website.lamnd.docforgepdf.core.ui.theme.FontScaleDefaults
+import website.lamnd.docforgepdf.core.ui.theme.ProvideCappedFontScale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -829,13 +831,17 @@ fun EditorCanvasViewport(
                             .align(Alignment.TopCenter)
                             .offset { IntOffset(0, degY.roundToInt()) }
                     ) {
-                        Text(
-                            text = "${selected.rotationDegrees.roundToInt()}°",
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
+                        ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                            Text(
+                                text = "${selected.rotationDegrees.roundToInt()}°",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 } else {
                     Surface(
@@ -909,13 +915,17 @@ fun EditorCanvasViewport(
                         onZoomChanged(1f)
                     }
             ) {
-                Text(
-                    text = "${(zoom * 100).roundToInt()}%  ↺",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                )
+                ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                    Text(
+                        text = "${(zoom * 100).roundToInt()}%  ↺",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
             }
         }
 

@@ -76,6 +76,9 @@ import website.lamnd.docforgepdf.core.pdf.converter.FidelityExpectation
 import website.lamnd.docforgepdf.core.pdf.converter.IssueSeverity
 import website.lamnd.docforgepdf.core.pdf.converter.SupportedFileFormat
 import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
+import website.lamnd.docforgepdf.core.ui.theme.FontScaleDefaults
+import website.lamnd.docforgepdf.core.ui.theme.ProvideCappedFontScale
+import website.lamnd.docforgepdf.ui.common.dialog.DialogActionFlow
 import java.util.Locale
 
 private val HighFidelityColor = Color(0xFF15803D)
@@ -132,7 +135,9 @@ fun ConverterSourceItemCard(
                     Text(
                         text = "${index + 1}. ${item.preflight.format.label} · ${formatSize(item.preflight.fileSizeBytes)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     PreflightChip(
@@ -228,12 +233,16 @@ private fun FormatBadgeBox(format: SupportedFileFormat) {
                 tint = tint,
                 modifier = Modifier.size(20.dp)
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = tint
-            )
+            ProvideCappedFontScale(FontScaleDefaults.MAX_FORMAT_BADGE_FONT_SCALE) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = tint,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
 }
@@ -252,30 +261,34 @@ private fun PreflightChip(
         color = color.copy(alpha = 0.12f),
         modifier = if (hasWarnings) Modifier.clickable(onClick = onClick) else Modifier
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = if (isBestEffort) Icons.Rounded.WarningAmber else Icons.Rounded.CheckCircle,
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(12.dp)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = color,
-                fontWeight = FontWeight.Medium
-            )
-            if (hasWarnings) {
+        ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Icon(
-                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    imageVector = if (isBestEffort) Icons.Rounded.WarningAmber else Icons.Rounded.CheckCircle,
                     contentDescription = null,
                     tint = color,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(12.dp)
                 )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = color,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (hasWarnings) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        tint = color,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
         }
     }
@@ -319,7 +332,7 @@ fun ConverterOptionsSection(
                 FilterChip(
                     selected = options.pageSize == size,
                     onClick = { onPageSizeChange(size) },
-                    label = { Text(text) },
+                    label = { Text(text, maxLines = 1, softWrap = false) },
                     colors = chipColors
                 )
             }
@@ -344,7 +357,7 @@ fun ConverterOptionsSection(
                 FilterChip(
                     selected = options.orientation == ori,
                     onClick = { onOrientationChange(ori) },
-                    label = { Text(text) },
+                    label = { Text(text, maxLines = 1, softWrap = false) },
                     colors = chipColors
                 )
             }
@@ -357,7 +370,7 @@ fun ConverterOptionsSection(
                 FilterChip(
                     selected = options.margin == margin,
                     onClick = { onMarginChange(margin) },
-                    label = { Text(text) },
+                    label = { Text(text, maxLines = 1, softWrap = false) },
                     colors = chipColors
                 )
             }
@@ -411,13 +424,21 @@ fun RejectedFilesBanner(
                 }
             }
             Spacer(modifier = Modifier.height(4.dp))
-            issues.forEach { issue ->
-                val prefix = issue.sourceFileName?.let { "$it: " }.orEmpty()
-                Text(
-                    text = "• $prefix${issue.title} — ${issue.detail}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 160.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                issues.forEach { issue ->
+                    val prefix = issue.sourceFileName?.let { "$it: " }.orEmpty()
+                    Text(
+                        text = "• $prefix${issue.title} — ${issue.detail}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
             }
         }
     }
@@ -441,7 +462,10 @@ fun ConverterProgressDialog(
         onDismissRequest = {},
         title = { Text("Đang chuyển đổi sang PDF", fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(24.dp),
@@ -449,7 +473,7 @@ fun ConverterProgressDialog(
                         color = FeatureTheme.Converter.primary
                     )
                     Spacer(modifier = Modifier.width(12.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(text = stageLabel, style = MaterialTheme.typography.bodyMedium)
                         if (progress != null && progress.totalFiles > 0) {
                             Text(
@@ -526,7 +550,10 @@ fun ConversionReportDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = bannerColor.copy(alpha = 0.14f),
@@ -595,10 +622,7 @@ fun ConversionReportDialog(
                         fontWeight = FontWeight.Bold
                     )
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 260.dp)
-                            .verticalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         sortedIssues.forEach { issue ->
@@ -609,24 +633,22 @@ fun ConversionReportDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = onPreviewPdf,
-                colors = ButtonDefaults.buttonColors(containerColor = FeatureTheme.Converter.primary)
-            ) {
-                Icon(imageVector = Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Xem trước PDF")
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            DialogActionFlow {
+                TextButton(onClick = onDone) {
+                    Text("Hoàn thành", maxLines = 1, softWrap = false)
+                }
                 OutlinedButton(onClick = onShare) {
                     Icon(imageVector = Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Chia sẻ")
+                    Text("Chia sẻ", maxLines = 1, softWrap = false)
                 }
-                TextButton(onClick = onDone) {
-                    Text("Hoàn thành")
+                Button(
+                    onClick = onPreviewPdf,
+                    colors = ButtonDefaults.buttonColors(containerColor = FeatureTheme.Converter.primary)
+                ) {
+                    Icon(imageVector = Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Xem trước PDF", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -650,15 +672,15 @@ fun ConverterErrorDialog(
         },
         title = { Text("Không thể chuyển đổi", fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(text = message, style = MaterialTheme.typography.bodyMedium)
                 if (issues.isNotEmpty()) {
                     HorizontalDivider()
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 220.dp)
-                            .verticalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         issues.forEach { IssueRow(it) }
@@ -668,7 +690,7 @@ fun ConverterErrorDialog(
         },
         confirmButton = {
             Button(onClick = onDismiss) {
-                Text("Đóng")
+                Text("Đóng", maxLines = 1, softWrap = false)
             }
         }
     )

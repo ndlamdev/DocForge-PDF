@@ -33,8 +33,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -76,6 +78,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -85,6 +89,8 @@ import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import website.lamnd.docforgepdf.core.image.QuadPoints
+import website.lamnd.docforgepdf.core.ui.theme.FontScaleDefaults
+import website.lamnd.docforgepdf.core.ui.theme.ProvideCappedFontScale
 import java.util.Locale
 
 @OptIn(ExperimentalPermissionsApi::class)
@@ -109,7 +115,16 @@ fun CameraXScannerView(
     if (!cameraPermissionState.status.isGranted) {
         Scaffold(topBar = {
             TopAppBar(
-                title = { Text("Quét PDF", fontWeight = FontWeight.Bold) },
+                title = {
+                    ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                        Text(
+                            text = "Quét PDF",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -133,7 +148,9 @@ fun CameraXScannerView(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(24.dp)
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(24.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.CameraAlt,
@@ -144,17 +161,19 @@ fun CameraXScannerView(
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = "Yêu cầu quyền truy cập máy ảnh",
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.titleLarge,
+                        textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "DocForge PDF cần quyền truy cập vào máy ảnh của bạn để quét tài liệu và các trang giấy.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(24.dp))
                     Button(onClick = { cameraPermissionState.launchPermissionRequest() }) {
-                        Text("Cấp quyền")
+                        Text("Cấp quyền", maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -255,7 +274,16 @@ private fun CameraContent(
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text("Quét PDF", fontWeight = FontWeight.Bold) },
+            title = {
+                ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                    Text(
+                        text = "Quét PDF",
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(
@@ -266,18 +294,20 @@ private fun CameraContent(
             },
             actions = {
                 Box {
-                    TextButton(onClick = { showTimerMenu = true }) {
-                        Icon(
-                            imageVector = if (uiState.isAutoCaptureEnabled) {
-                                Icons.Rounded.Timer
-                            } else {
-                                Icons.Rounded.TimerOff
-                            },
-                            contentDescription = "Auto Capture Setting",
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = uiState.autoCaptureLabel)
+                    ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                        TextButton(onClick = { showTimerMenu = true }) {
+                            Icon(
+                                imageVector = if (uiState.isAutoCaptureEnabled) {
+                                    Icons.Rounded.Timer
+                                } else {
+                                    Icons.Rounded.TimerOff
+                                },
+                                contentDescription = "Auto Capture Setting",
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(text = uiState.autoCaptureLabel, maxLines = 1, softWrap = false)
+                        }
                     }
 
                     DropdownMenu(
@@ -411,7 +441,7 @@ private fun CameraContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(top = 8.dp, start = 16.dp, end = 16.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -423,6 +453,9 @@ private fun CameraContent(
                         text = uiState.statusMessage,
                         color = Color.White,
                         style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                 }
@@ -506,11 +539,15 @@ private fun CameraContent(
                                     .background(Color.Black.copy(alpha = 0.4f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = "$capturedPagesCount",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.titleMedium
-                                )
+                                ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                                    Text(
+                                        text = "$capturedPagesCount",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         } else {
                             Icon(

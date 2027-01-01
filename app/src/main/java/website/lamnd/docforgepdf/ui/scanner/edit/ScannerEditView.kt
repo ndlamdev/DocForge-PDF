@@ -8,6 +8,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
@@ -65,6 +70,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import website.lamnd.docforgepdf.core.image.EnhancementOptions
 import website.lamnd.docforgepdf.core.image.ImageFilterType
@@ -73,6 +79,8 @@ import website.lamnd.docforgepdf.core.pdf.PdfExportOptions
 import website.lamnd.docforgepdf.core.pdf.PdfMargin
 import website.lamnd.docforgepdf.core.pdf.PdfOrientation
 import website.lamnd.docforgepdf.core.pdf.PdfPageSize
+import website.lamnd.docforgepdf.core.ui.theme.FontScaleDefaults
+import website.lamnd.docforgepdf.core.ui.theme.ProvideCappedFontScale
 import website.lamnd.docforgepdf.ui.common.dialog.AppExportingProgressDialog
 import website.lamnd.docforgepdf.ui.scanner.ScannedPage
 import website.lamnd.docforgepdf.ui.scanner.crop.QuadCropView
@@ -110,10 +118,14 @@ fun ScannerEditView(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = "Trang ${selectedPageIndex + 1} trên ${pages.size}",
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    ProvideCappedFontScale(FontScaleDefaults.MAX_BADGE_FONT_SCALE) {
+                        Text(
+                            text = "Trang ${selectedPageIndex + 1} trên ${pages.size}",
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBackToCamera) {
@@ -130,17 +142,20 @@ fun ScannerEditView(
                             contentDescription = if (isCropMode) "Preview" else "Crop"
                         )
                     }
-                    Button(
-                        onClick = { showExportDialog = true },
-                        modifier = Modifier.padding(end = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PictureAsPdf,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Xuất PDF")
+                    ProvideCappedFontScale(FontScaleDefaults.MAX_BADGE_FONT_SCALE) {
+                        Button(
+                            onClick = { showExportDialog = true },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(end = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PictureAsPdf,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Xuất PDF", maxLines = 1, softWrap = false)
+                        }
                     }
                 },
             )
@@ -267,7 +282,10 @@ fun ScannerEditView(
                             Text(
                                 text = "Chế độ lọc",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (pages.size > 1) {
@@ -281,7 +299,9 @@ fun ScannerEditView(
                                     ) {
                                         Text(
                                             text = "Áp dụng tất cả",
-                                            style = MaterialTheme.typography.labelMedium
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
@@ -317,7 +337,10 @@ fun ScannerEditView(
                                     Text(
                                         text = "Độ sáng (${(opts.brightness * 100).toInt()})",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     if (!opts.isNeutral) {
                                         TextButton(
@@ -330,7 +353,9 @@ fun ScannerEditView(
                                         ) {
                                             Text(
                                                 "Đặt lại",
-                                                style = MaterialTheme.typography.labelSmall
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                softWrap = false
                                             )
                                         }
                                     }
@@ -383,7 +408,7 @@ fun ScannerEditView(
                                 FilterChip(
                                     selected = selected,
                                     onClick = { onUpdateFilter(selectedPageIndex, filter) },
-                                    label = { Text(filter.displayName) },
+                                    label = { Text(filter.displayName, maxLines = 1, softWrap = false) },
                                     leadingIcon = if (selected) {
                                         {
                                             Icon(
@@ -442,11 +467,15 @@ fun ScannerEditView(
                                         )
                                         .padding(horizontal = 4.dp, vertical = 2.dp)
                                 ) {
-                                    Text(
-                                        text = "${index + 1}",
-                                        color = Color.White,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
+                                    ProvideCappedFontScale(FontScaleDefaults.MAX_BADGE_FONT_SCALE) {
+                                        Text(
+                                            text = "${index + 1}",
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -468,6 +497,7 @@ fun ScannerEditView(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExportPdfDialog(
     pageCount: Int,
@@ -498,7 +528,11 @@ private fun ExportPdfDialog(
         onDismissRequest = onDismiss,
         title = { Text("Xuất $pageCount trang sang PDF") },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
                 OutlinedTextField(
                     value = fileName,
                     onValueChange = { fileName = it },
@@ -536,9 +570,10 @@ private fun ExportPdfDialog(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     PdfOrientation.entries.forEach { orient ->
                         Row(
@@ -551,7 +586,9 @@ private fun ExportPdfDialog(
                             )
                             Text(
                                 text = orient.displayName,
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }

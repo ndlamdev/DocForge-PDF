@@ -9,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -90,6 +93,8 @@ import website.lamnd.docforgepdf.core.pdf.editor.SavedSignature
 import website.lamnd.docforgepdf.core.pdf.editor.StampPreset
 import website.lamnd.docforgepdf.core.pdf.editor.TextAlignMode
 import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
+import website.lamnd.docforgepdf.core.ui.theme.FontScaleDefaults
+import website.lamnd.docforgepdf.core.ui.theme.ProvideCappedFontScale
 import website.lamnd.docforgepdf.ui.common.component.LazyPdfPageImage
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -235,7 +240,10 @@ fun TextAnnotationSheet(
             }
 
             // Background box options
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 listOf(
                     null to "Không nền",
                     0xFFFFFFFF.toInt() to "Nền trắng",
@@ -244,29 +252,39 @@ fun TextAnnotationSheet(
                     FilterChip(
                         selected = bgColorArgb == bg,
                         onClick = { bgColorArgb = bg },
-                        label = { Text(label) }
+                        label = { Text(label, maxLines = 1, softWrap = false) }
                     )
                 }
             }
 
             // Font size slider
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Cỡ chữ",
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.width(60.dp)
-                )
+                ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                    Text(
+                        "Cỡ chữ",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.widthIn(min = 52.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
                 Slider(
                     state = fontSizeSliderState,
                     onValueChange = { fontSizeSliderState.value = it },
                     modifier = Modifier.weight(1f)
                 )
-                Text(
-                    "${(fontSizeRatio * 595).roundToInt()} pt",
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.width(40.dp),
-                    textAlign = TextAlign.Right
-                )
+                Spacer(modifier = Modifier.width(6.dp))
+                ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                    Text(
+                        "${(fontSizeRatio * 595).roundToInt()} pt",
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.widthIn(min = 40.dp),
+                        textAlign = TextAlign.Right
+                    )
+                }
             }
 
             // Live preview box
@@ -349,6 +367,7 @@ fun TextAnnotationSheet(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SignaturePadDialog(
     savedSignatures: List<SavedSignature>,
@@ -367,7 +386,10 @@ fun SignaturePadDialog(
         onDismissRequest = onDismiss,
         title = { Text("Chữ ký điện tử", fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 if (savedSignatures.isNotEmpty()) {
                     Text(
                         "Chữ ký đã lưu (chạm để chèn):",
@@ -437,16 +459,17 @@ fun SignaturePadDialog(
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Màu mực:", style = MaterialTheme.typography.labelMedium)
+                        Text("Màu mực:", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                         inkColors.forEach { argb ->
                             Box(
                                 modifier = Modifier
@@ -468,7 +491,7 @@ fun SignaturePadDialog(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                        Text("Ký lại")
+                        Text("Ký lại", maxLines = 1, softWrap = false)
                     }
                 }
 
@@ -599,6 +622,7 @@ fun StampPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -671,11 +695,18 @@ fun StampPickerSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Kèm ngày hiện tại ($today)")
+                Text(
+                    text = "Kèm ngày hiện tại ($today)",
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 Switch(checked = includeDate, onCheckedChange = { includeDate = it })
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 listOf(
                     0xFF16A34A,
                     0xFFDC2626,
@@ -790,12 +821,16 @@ fun PageStripSheet(
                             }
                         }
                         Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "${idx + 1}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isCurrent) FeatureTheme.Editor.primary else MaterialTheme.colorScheme.onSurface
-                        )
+                        ProvideCappedFontScale(FontScaleDefaults.MAX_BADGE_FONT_SCALE) {
+                            Text(
+                                text = "${idx + 1}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isCurrent) FeatureTheme.Editor.primary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
@@ -803,6 +838,7 @@ fun PageStripSheet(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExportPdfDialog(
     defaultFileName: String,
@@ -826,7 +862,10 @@ fun ExportPdfDialog(
         onDismissRequest = { if (!isExporting) onDismiss() },
         title = { Text("Xuất tệp PDF", fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 if (isExporting) {
                     Text("Đang xuất trang ${exportState.currentPage} / ${exportState.totalPages}...")
                     val progress =
@@ -885,19 +924,26 @@ fun ExportPdfDialog(
                     )
 
                     if (mode == ExportMode.FLATTENED_SECURE) {
-                        Row(
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Chất lượng:", style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                "Chất lượng:",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                             FilterChip(
                                 selected = flattenDpi == 200,
                                 onClick = { flattenDpi = 200 },
-                                label = { Text("200 DPI") })
+                                label = { Text("200 DPI", maxLines = 1, softWrap = false) })
                             FilterChip(
                                 selected = flattenDpi == 300,
                                 onClick = { flattenDpi = 300 },
-                                label = { Text("300 DPI") })
+                                label = { Text("300 DPI", maxLines = 1, softWrap = false) })
                         }
                     }
                 }

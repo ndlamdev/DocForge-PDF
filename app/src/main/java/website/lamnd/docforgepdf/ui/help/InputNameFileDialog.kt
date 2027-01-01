@@ -2,7 +2,10 @@ package website.lamnd.docforgepdf.ui.help
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
@@ -58,7 +61,7 @@ fun InputNameFileDialog(
             onDismissRequest = { onClose() },
             title = { Text(title, fontWeight = FontWeight.Bold) },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text("Nhập tên cho tệp PDF đầu ra:")
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
@@ -66,7 +69,9 @@ fun InputNameFileDialog(
                         onValueChange = { outputName = it },
                         singleLine = true,
                         label = { Text(text = "Tên tệp đầu ra") },
-                        modifier = Modifier.focusRequester(focusRequester)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
                     )
                 }
             },
@@ -77,12 +82,12 @@ fun InputNameFileDialog(
                         onConfirm(outputName.text)
                     }
                 ) {
-                    Text(textConfirmButton)
+                    Text(textConfirmButton, maxLines = 1, softWrap = false)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { onClose() }) {
-                    Text("Hủy bỏ")
+                    Text("Hủy bỏ", maxLines = 1, softWrap = false)
                 }
             }
         )

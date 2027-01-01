@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,7 +37,8 @@ fun AppEmptyState(
     modifier: Modifier = Modifier,
     containerColor: Color = FeatureTheme.Organizer.containerColor(),
     onContainerColor: Color = FeatureTheme.Organizer.onContainerColor(),
-    buttonColor: Color = FeatureTheme.Organizer.primary
+    buttonColor: Color = FeatureTheme.Organizer.primary,
+    secondaryAction: (@Composable () -> Unit)? = null
 ) {
     Box(
         modifier = modifier.fillMaxSize(),
@@ -43,7 +46,9 @@ fun AppEmptyState(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(24.dp)
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -87,6 +92,11 @@ fun AppEmptyState(
                 text = buttonText,
                 containerColor = buttonColor
             )
+
+            if (secondaryAction != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                secondaryAction()
+            }
         }
     }
 }

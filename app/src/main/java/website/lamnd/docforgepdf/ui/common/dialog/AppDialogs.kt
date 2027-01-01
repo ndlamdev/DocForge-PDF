@@ -2,11 +2,16 @@ package website.lamnd.docforgepdf.ui.common.dialog
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CheckCircleOutline
@@ -31,6 +36,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
 import java.io.File
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DialogActionFlow(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        content()
+    }
+}
 
 @Composable
 fun AppExportSuccessDialog(
@@ -57,7 +77,7 @@ fun AppExportSuccessDialog(
         },
         title = { Text("Tệp PDF đã được tạo thành công!", fontWeight = FontWeight.Bold) },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(text = "Tên file: $fileName")
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(text = "Tổng số trang: $pageCount")
@@ -68,43 +88,34 @@ fun AppExportSuccessDialog(
             }
         },
         confirmButton = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            DialogActionFlow {
+                OutlinedButton(onClick = onDone) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircleOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Hoàn thành", maxLines = 1, softWrap = false)
+                }
                 OutlinedButton(onClick = onShare) {
                     Icon(
                         imageVector = Icons.Rounded.Share,
-                        contentDescription = null
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Chia sẻ")
+                    Text("Chia sẻ", maxLines = 1, softWrap = false)
                 }
-                Button(
-                    onClick = {
-                        openFile()
-                    }
-                ) {
+                Button(onClick = openFile) {
                     Icon(
                         imageVector = Icons.Rounded.FileOpen,
-                        contentDescription = null
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Mở tệp")
+                    Text("Mở tệp", maxLines = 1, softWrap = false)
                 }
-            }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = {
-                onDone()
-            }) {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircleOutline,
-                    contentDescription = null
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Hoàn thành")
             }
         }
     )
@@ -123,10 +134,13 @@ fun AppExportingProgressDialog(
         confirmButton = {},
         title = { Text(title, fontWeight = FontWeight.Bold) },
         text = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 CircularProgressIndicator()
                 Spacer(modifier = Modifier.width(16.dp))
-                Text(message)
+                Text(message, modifier = Modifier.weight(1f))
             }
         }
     )
@@ -152,7 +166,11 @@ fun AppConfirmDeleteDialog(
             )
         },
         title = { Text(title, fontWeight = FontWeight.Bold) },
-        text = { Text(message) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(message)
+            }
+        },
         confirmButton = {
             Button(
                 onClick = onConfirm,
@@ -161,12 +179,12 @@ fun AppConfirmDeleteDialog(
                     contentColor = MaterialTheme.colorScheme.onError
                 )
             ) {
-                Text("Xóa", fontWeight = FontWeight.Bold)
+                Text("Xóa", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Hủy")
+                Text("Hủy", maxLines = 1, softWrap = false)
             }
         }
     )
@@ -199,33 +217,31 @@ fun AppErrorDialog(
             )
         },
         text = {
-            Text(text = description)
-        },
-        confirmButton = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(onClick = onBackToMenu) {
-                    Icon(
-                        imageVector = Icons.Rounded.Menu,
-                        contentDescription = null
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Quay lại menu")
-                }
-                Button(
-                    onClick = onClose
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = null
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Đóng")
-                }
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(text = description)
             }
         },
+        confirmButton = {
+            Button(onClick = onClose) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Đóng", maxLines = 1, softWrap = false)
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onBackToMenu) {
+                Icon(
+                    imageVector = Icons.Rounded.Menu,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Quay lại menu", maxLines = 1, softWrap = false)
+            }
+        }
     )
 }

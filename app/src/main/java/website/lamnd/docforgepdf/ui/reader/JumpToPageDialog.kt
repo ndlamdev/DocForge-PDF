@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +50,7 @@ fun JumpToPageDialog(
         onDismissRequest = onDismiss,
         title = { Text("Nhảy đến trang", fontWeight = FontWeight.Bold) },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     text = "Nhập số trang bạn muốn di chuyển tới (1 - $totalPages):",
                     style = MaterialTheme.typography.bodyMedium
@@ -84,12 +86,12 @@ fun JumpToPageDialog(
                     }
                 }
             ) {
-                Text("Đi đến trang")
+                Text("Đi đến trang", maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Hủy")
+                Text("Hủy", maxLines = 1, softWrap = false)
             }
         }
     )

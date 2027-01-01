@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,8 +30,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
@@ -75,6 +78,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,6 +89,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import website.lamnd.docforgepdf.core.pdf.MergeFileInfo
 import website.lamnd.docforgepdf.core.share.ProjectShareEngine
 import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
+import website.lamnd.docforgepdf.core.ui.theme.FontScaleDefaults
+import website.lamnd.docforgepdf.core.ui.theme.ProvideCappedFontScale
+import website.lamnd.docforgepdf.core.ui.theme.gridColumnsForFontScale
+import website.lamnd.docforgepdf.core.ui.theme.isLargeFontScale
 import website.lamnd.docforgepdf.ui.common.component.AppEmptyState
 import website.lamnd.docforgepdf.ui.common.dialog.AppErrorDialog
 import website.lamnd.docforgepdf.ui.common.dialog.AppExportSuccessDialog
@@ -187,7 +195,16 @@ fun MergeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Gộp PDF", fontWeight = FontWeight.Bold) },
+                title = {
+                    ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                        Text(
+                            text = "Gộp PDF",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -287,30 +304,62 @@ fun MergeScreen(
                 }
 
                 is MergeUiState.FilesLoaded -> {
+                    val largeFont = isLargeFontScale()
+                    val gridColumns = gridColumnsForFontScale(LocalDensity.current.fontScale)
                     Surface(
                         tonalElevation = 2.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "${state.files.size} tệp (tổng cộng ${state.files.sumOf { it.pageCount }} trang)",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            Button(
-                                enabled = state.files.size >= 2,
-                                onClick = { showNameDialog = true }
+                        if (largeFont) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(imageVector = Icons.Rounded.Merge, contentDescription = null)
+                                Text(
+                                    text = "${state.files.size} tệp (tổng cộng ${state.files.sumOf { it.pageCount }} trang)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+
+                                Button(
+                                    enabled = state.files.size >= 2,
+                                    onClick = { showNameDialog = true },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(imageVector = Icons.Rounded.Merge, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Gộp (${state.files.size})", maxLines = 1, softWrap = false)
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${state.files.size} tệp (tổng cộng ${state.files.sumOf { it.pageCount }} trang)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Gộp (${state.files.size})")
+
+                                Button(
+                                    enabled = state.files.size >= 2,
+                                    onClick = { showNameDialog = true }
+                                ) {
+                                    Icon(imageVector = Icons.Rounded.Merge, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Gộp (${state.files.size})", maxLines = 1, softWrap = false)
+                                }
                             }
                         }
                     }
@@ -340,7 +389,7 @@ fun MergeScreen(
                         }
                     } else {
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
+                            columns = GridCells.Fixed(gridColumns),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
@@ -405,10 +454,20 @@ private fun MergeListItemCard(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.defaultMinSize(minWidth = 32.dp, minHeight = 32.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(text = "${index + 1}", fontWeight = FontWeight.Bold)
+                ProvideCappedFontScale(FontScaleDefaults.MAX_BADGE_FONT_SCALE) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${index + 1}",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
 
@@ -451,19 +510,13 @@ private fun MergeListItemCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "${item.pageCount} pages",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(text = "•", style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        text = formatFileSize(item.fileSize),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = "${item.pageCount} trang • ${formatFileSize(item.fileSize)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             Column {
@@ -527,14 +580,21 @@ private fun MergeGridItemCard(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.defaultMinSize(minWidth = 24.dp, minHeight = 24.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "${index + 1}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
-                        )
+                    ProvideCappedFontScale(FontScaleDefaults.MAX_BADGE_FONT_SCALE) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${index + 1}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
 
@@ -597,7 +657,9 @@ private fun MergeGridItemCard(
             Text(
                 text = "${item.pageCount} trang • ${formatFileSize(item.fileSize)}",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -611,6 +673,7 @@ private fun FileInfoBottomSheet(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

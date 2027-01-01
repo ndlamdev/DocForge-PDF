@@ -9,9 +9,13 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,8 +25,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -71,6 +77,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import website.lamnd.docforgepdf.core.ui.theme.FontScaleDefaults
+import website.lamnd.docforgepdf.core.ui.theme.ProvideCappedFontScale
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -104,23 +112,27 @@ fun ReaderTopBarOverlay(
 
             TopAppBar(
                 title = {
-                    Column(
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                    ) {
-                        Text(
-                            text = fileName.ifBlank { "Đọc tài liệu PDF" },
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = if (totalPages > 0) MaterialTheme.typography.titleMedium else LocalTextStyle.current
-                        )
-                        if (totalPages > 0) {
+                    ProvideCappedFontScale(FontScaleDefaults.MAX_BADGE_FONT_SCALE) {
+                        Column(
+                            modifier = Modifier
+                                .padding(horizontal = 4.dp)
+                        ) {
                             Text(
-                                text = "Trang $currentPage / $totalPages",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = fileName.ifBlank { "Đọc tài liệu PDF" },
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = if (totalPages > 0) MaterialTheme.typography.titleMedium else LocalTextStyle.current
                             )
+                            if (totalPages > 0) {
+                                Text(
+                                    text = "Trang $currentPage / $totalPages",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 },
@@ -208,12 +220,16 @@ fun ReaderZoomBadgeOverlay(
                 .clip(CircleShape)
                 .clickable(onClick = onResetZoom)
         ) {
-            Text(
-                text = "${(scale * 100).roundToInt()}%  •  Đặt lại",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-            )
+            ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                Text(
+                    text = "${(scale * 100).roundToInt()}%  •  Đặt lại",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                )
+            }
         }
     }
 }
@@ -273,14 +289,18 @@ fun ReaderBottomHudOverlay(
                         shadowElevation = 6.dp,
                         modifier = Modifier.padding(bottom = 8.dp)
                     ) {
-                        Text(
-                            text = "Trang ${
-                                scrubValue.roundToInt().coerceIn(1, uiState.totalPages)
-                            } / ${uiState.totalPages}",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                        )
+                        ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                            Text(
+                                text = "Trang ${
+                                    scrubValue.roundToInt().coerceIn(1, uiState.totalPages)
+                                } / ${uiState.totalPages}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
+                        }
                     }
                 }
 
@@ -332,131 +352,143 @@ fun ReaderBottomHudOverlay(
                             )
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Page badge
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable(onClick = onOpenJumpDialog)
-                            ) {
-                                Text(
-                                    text = "${uiState.currentPage} / ${uiState.totalPages}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(
-                                        horizontal = if (isLandscape) 8.dp else 10.dp,
-                                        vertical = if (isLandscape) 4.dp else 6.dp
-                                    )
-                                )
-                            }
-
-                            // Fit mode & Rotate quick buttons
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                val isFitPage = uiState.fitMode == ReaderFitMode.FIT_PAGE
-                                IconButton(
-                                    onClick = onToggleFitMode,
-                                    modifier = Modifier.size(if (isLandscape) 34.dp else 38.dp)
+                        ProvideCappedFontScale(FontScaleDefaults.MAX_BADGE_FONT_SCALE) {
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .horizontalScroll(rememberScrollState())
+                                        .widthIn(min = maxWidth),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = if (isFitPage) Icons.Rounded.FitScreen else Icons.Rounded.AspectRatio,
-                                        contentDescription = uiState.fitMode.label,
-                                        tint = if (isFitPage) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
-                                    )
-                                }
+                                    // Page badge
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable(onClick = onOpenJumpDialog)
+                                    ) {
+                                        Text(
+                                            text = "${uiState.currentPage} / ${uiState.totalPages}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(
+                                                horizontal = if (isLandscape) 8.dp else 10.dp,
+                                                vertical = if (isLandscape) 4.dp else 6.dp
+                                            )
+                                        )
+                                    }
 
-                                Box(contentAlignment = Alignment.Center) {
+                                    // Fit mode & Rotate quick buttons
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        val isFitPage = uiState.fitMode == ReaderFitMode.FIT_PAGE
+                                        IconButton(
+                                            onClick = onToggleFitMode,
+                                            modifier = Modifier.size(if (isLandscape) 34.dp else 38.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isFitPage) Icons.Rounded.FitScreen else Icons.Rounded.AspectRatio,
+                                                contentDescription = uiState.fitMode.label,
+                                                tint = if (isFitPage) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                }
+                                            )
+                                        }
+
+                                        Box(contentAlignment = Alignment.Center) {
+                                            IconButton(
+                                                onClick = onRotateClockwise,
+                                                modifier = Modifier.size(if (isLandscape) 34.dp else 38.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.RotateRight,
+                                                    contentDescription = "Xoay 90°",
+                                                    tint = if (uiState.rotationDegrees != 0) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    }
+                                                )
+                                            }
+                                            if (uiState.rotationDegrees != 0) {
+                                                Text(
+                                                    text = "${uiState.rotationDegrees}°",
+                                                    fontSize = 8.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomEnd)
+                                                        .padding(end = 2.dp, bottom = 1.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // Zoom controls
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = onZoomOut,
+                                            enabled = uiState.scale > ReaderViewportMath.MIN_SCALE + 0.01f,
+                                            modifier = Modifier.size(if (isLandscape) 32.dp else 36.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Remove,
+                                                contentDescription = "Thu nhỏ",
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = MaterialTheme.colorScheme.secondaryContainer,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable(onClick = onResetZoom)
+                                        ) {
+                                            Text(
+                                                text = "${(uiState.scale * 100).roundToInt()}%",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(
+                                                    horizontal = 7.dp,
+                                                    vertical = 4.dp
+                                                )
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = onZoomIn,
+                                            enabled = uiState.scale < ReaderViewportMath.MAX_SCALE - 0.01f,
+                                            modifier = Modifier.size(if (isLandscape) 32.dp else 36.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Add,
+                                                contentDescription = "Phóng to",
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+
+                                    // More settings button
                                     IconButton(
-                                        onClick = onRotateClockwise,
+                                        onClick = onOpenSettingsSheet,
                                         modifier = Modifier.size(if (isLandscape) 34.dp else 38.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.RotateRight,
-                                            contentDescription = "Xoay 90°",
-                                            tint = if (uiState.rotationDegrees != 0) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            }
-                                        )
-                                    }
-                                    if (uiState.rotationDegrees != 0) {
-                                        Text(
-                                            text = "${uiState.rotationDegrees}°",
-                                            fontSize = 8.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier
-                                                .align(Alignment.BottomEnd)
-                                                .padding(end = 2.dp, bottom = 1.dp)
+                                            imageVector = Icons.Rounded.Tune,
+                                            contentDescription = "Cài đặt đọc"
                                         )
                                     }
                                 }
-                            }
-
-                            // Zoom controls
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = onZoomOut,
-                                    enabled = uiState.scale > ReaderViewportMath.MIN_SCALE + 0.01f,
-                                    modifier = Modifier.size(if (isLandscape) 32.dp else 36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Remove,
-                                        contentDescription = "Thu nhỏ",
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable(onClick = onResetZoom)
-                                ) {
-                                    Text(
-                                        text = "${(uiState.scale * 100).roundToInt()}%",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(
-                                            horizontal = 7.dp,
-                                            vertical = 4.dp
-                                        )
-                                    )
-                                }
-                                IconButton(
-                                    onClick = onZoomIn,
-                                    enabled = uiState.scale < ReaderViewportMath.MAX_SCALE - 0.01f,
-                                    modifier = Modifier.size(if (isLandscape) 32.dp else 36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = "Phóng to",
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-
-                            // More settings button
-                            IconButton(
-                                onClick = onOpenSettingsSheet,
-                                modifier = Modifier.size(if (isLandscape) 34.dp else 38.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Tune,
-                                    contentDescription = "Cài đặt đọc"
-                                )
                             }
                         }
                     }
@@ -466,7 +498,7 @@ fun ReaderBottomHudOverlay(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ReaderSettingsSheet(
     show: Boolean,
@@ -492,6 +524,7 @@ fun ReaderSettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 20.dp)
@@ -511,48 +544,46 @@ fun ReaderSettingsSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 FilterChip(
                     selected = uiState.transitionMode == PageTransitionMode.VERTICAL_SCROLL,
                     onClick = { onModeChange(PageTransitionMode.VERTICAL_SCROLL) },
-                    label = { Text("Cuộn dọc", fontSize = 11.sp) },
+                    label = { Text("Cuộn dọc", maxLines = 1, softWrap = false) },
                     leadingIcon = {
                         Icon(
                             Icons.Rounded.SwapVert,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                    },
-                    modifier = Modifier.weight(1f)
+                    }
                 )
                 FilterChip(
                     selected = uiState.transitionMode == PageTransitionMode.HORIZONTAL_PAGER,
                     onClick = { onModeChange(PageTransitionMode.HORIZONTAL_PAGER) },
-                    label = { Text("Vuốt ngang", fontSize = 11.sp) },
+                    label = { Text("Vuốt ngang", maxLines = 1, softWrap = false) },
                     leadingIcon = {
                         Icon(
                             Icons.Rounded.SwapHoriz,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                    },
-                    modifier = Modifier.weight(1f)
+                    }
                 )
                 FilterChip(
                     selected = uiState.transitionMode == PageTransitionMode.BUTTON_NAV,
                     onClick = { onModeChange(PageTransitionMode.BUTTON_NAV) },
-                    label = { Text("Nhấn nút", fontSize = 11.sp) },
+                    label = { Text("Nhấn nút", maxLines = 1, softWrap = false) },
                     leadingIcon = {
                         Icon(
                             Icons.Rounded.TouchApp,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                    },
-                    modifier = Modifier.weight(1f)
+                    }
                 )
             }
 
@@ -565,49 +596,48 @@ fun ReaderSettingsSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 FilterChip(
                     selected = uiState.fitMode == ReaderFitMode.FIT_PAGE,
                     onClick = { onFitModeChange(ReaderFitMode.FIT_PAGE) },
-                    label = { Text(ReaderFitMode.FIT_PAGE.label) },
+                    label = { Text(ReaderFitMode.FIT_PAGE.label, maxLines = 1, softWrap = false) },
                     leadingIcon = {
                         Icon(
                             Icons.Rounded.FitScreen,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                    },
-                    modifier = Modifier.weight(1f)
+                    }
                 )
                 FilterChip(
                     selected = uiState.fitMode == ReaderFitMode.FIT_WIDTH,
                     onClick = { onFitModeChange(ReaderFitMode.FIT_WIDTH) },
-                    label = { Text(ReaderFitMode.FIT_WIDTH.label) },
+                    label = { Text(ReaderFitMode.FIT_WIDTH.label, maxLines = 1, softWrap = false) },
                     leadingIcon = {
                         Icon(
                             Icons.Rounded.AspectRatio,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                    },
-                    modifier = Modifier.weight(1f)
+                    }
                 )
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 listOf(0, 90, 180, 270).forEach { angle ->
                     FilterChip(
                         selected = uiState.rotationDegrees == angle,
                         onClick = { onRotationChange(angle) },
-                        label = { Text("$angle°") },
-                        modifier = Modifier.weight(1f)
+                        label = { Text("$angle°", maxLines = 1, softWrap = false) }
                     )
                 }
             }
@@ -623,20 +653,26 @@ fun ReaderSettingsSheet(
                 Text(
                     text = "Thu phóng (${(uiState.scale * 100).roundToInt()}%)",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.width(8.dp))
                 TextButton(
                     onClick = onResetZoom,
                     enabled = uiState.scale > ReaderViewportMath.MIN_SCALE + 0.01f
                 ) {
-                    Text("Đặt lại 100%")
+                    Text("Đặt lại 100%", maxLines = 1, softWrap = false)
                 }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("100%", style = MaterialTheme.typography.labelSmall)
+                ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                    Text("100%", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                }
                 Spacer(modifier = Modifier.width(8.dp))
                 val coercedScale = uiState.scale.coerceIn(
                     ReaderViewportMath.MIN_SCALE,
@@ -653,7 +689,9 @@ fun ReaderSettingsSheet(
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("500%", style = MaterialTheme.typography.labelSmall)
+                ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                    Text("500%", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                }
             }
         }
     }
@@ -738,12 +776,16 @@ fun ReaderImmersivePagePill(
             contentColor = MaterialTheme.colorScheme.inverseOnSurface,
             shadowElevation = 4.dp
         ) {
-            Text(
-                text = "$currentPage / $totalPages",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-            )
+            ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                Text(
+                    text = "$currentPage / $totalPages",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
         }
     }
 }

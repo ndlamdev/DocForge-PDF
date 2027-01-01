@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
@@ -60,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,9 +69,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
+import website.lamnd.docforgepdf.core.ui.theme.FontScaleDefaults
+import website.lamnd.docforgepdf.core.ui.theme.ProvideCappedFontScale
+import website.lamnd.docforgepdf.core.ui.theme.gridColumnsForFontScale
+import website.lamnd.docforgepdf.core.ui.theme.isLargeFontScale
 import website.lamnd.docforgepdf.ui.common.component.AppEmptyState
 import website.lamnd.docforgepdf.ui.common.component.LazyPdfPageImage
 import website.lamnd.docforgepdf.ui.common.dialog.AppExportingProgressDialog
+import website.lamnd.docforgepdf.ui.common.dialog.DialogActionFlow
 import website.lamnd.docforgepdf.ui.help.InputNameFileDialog
 import website.lamnd.docforgepdf.ui.merge.formatFileSize
 import website.lamnd.docforgepdf.ui.merge.openFolder
@@ -162,7 +169,7 @@ fun SplitScreen(
                 )
             },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text("Thư mục đích:")
                     Text(
                         text = state.folderOutput.name,
@@ -185,12 +192,17 @@ fun SplitScreen(
                 }
             },
             confirmButton = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Chia sẻ
+                DialogActionFlow {
+                    OutlinedButton(onClick = { splitViewModel.clear() }) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircleOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Hoàn thành", maxLines = 1, softWrap = false)
+                    }
+
                     OutlinedButton(
                         onClick = {
                             shareViewModel.shareFolder(context, state.folderOutput.name)
@@ -198,10 +210,11 @@ fun SplitScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Share,
-                            contentDescription = null
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Chia sẻ")
+                        Text("Chia sẻ", maxLines = 1, softWrap = false)
                     }
 
                     Button(
@@ -211,24 +224,12 @@ fun SplitScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = null
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Mở phần")
+                        Text("Mở phần", maxLines = 1, softWrap = false)
                     }
-                }
-            },
-            dismissButton = {
-                // Hoàn thành
-                OutlinedButton(onClick = {
-                    splitViewModel.clear()
-                }) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircleOutline,
-                        contentDescription = null
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Hoàn thành")
                 }
             }
         )
@@ -237,7 +238,16 @@ fun SplitScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Tách tài liệu PDF", fontWeight = FontWeight.Bold) },
+                title = {
+                    ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                        Text(
+                            text = "Tách tài liệu PDF",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -298,25 +308,26 @@ fun SplitScreen(
                 }
 
                 is SplitUiState.FileLoaded -> {
+                    val largeFont = isLargeFontScale()
+                    val gridColumns = gridColumnsForFontScale(LocalDensity.current.fontScale)
                     // Header bar showing file info and execute split button
                     Surface(
                         tonalElevation = 2.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                            if (largeFont) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     Text(
                                         text = state.originalFileName.ifBlank {
                                             state.selectedFile.name ?: "Tài liệu PDF"
                                         },
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
@@ -324,21 +335,63 @@ fun SplitScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                }
-
-                                Spacer(modifier = Modifier.width(12.dp))
-
-                                Button(
-                                    onClick = {
-                                        showNameDialog = true
+                                    Button(
+                                        onClick = { showNameDialog = true },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ContentCut,
+                                            contentDescription = null
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Tách (${state.cutAfterPages.size + 1})",
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
                                     }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.ContentCut,
-                                        contentDescription = null
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Tách (${state.cutAfterPages.size + 1})")
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = state.originalFileName.ifBlank {
+                                                state.selectedFile.name ?: "Tài liệu PDF"
+                                            },
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${state.totalPages} trang • ${state.cutAfterPages.size + 1} phần đầu ra",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(12.dp))
+
+                                    Button(
+                                        onClick = {
+                                            showNameDialog = true
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ContentCut,
+                                            contentDescription = null
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Tách (${state.cutAfterPages.size + 1})",
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
                                 }
                             }
 
@@ -354,7 +407,7 @@ fun SplitScreen(
                                 FilterChip(
                                     selected = state.cutMode == CutMode.NOT_CUT,
                                     onClick = { splitViewModel.clearSettingCut() },
-                                    label = { Text("Không tách") }
+                                    label = { Text("Không tách", maxLines = 1, softWrap = false) }
                                 )
                                 FilterChip(
                                     selected = state.cutMode == CutMode.CUT_EVERY_PAGE,
@@ -362,7 +415,7 @@ fun SplitScreen(
                                         // Cut every page
                                         splitViewModel.settingCutEveryPage()
                                     },
-                                    label = { Text("Tách từng trang") }
+                                    label = { Text("Tách từng trang", maxLines = 1, softWrap = false) }
                                 )
                                 FilterChip(
                                     selected = state.cutMode == CutMode.CUT_EVERY_TWO_PAGE,
@@ -370,7 +423,7 @@ fun SplitScreen(
                                         // Cut every 2 pages
                                         splitViewModel.settingCutEveryTwoPage()
                                     },
-                                    label = { Text("Mỗi 2 trang") }
+                                    label = { Text("Mỗi 2 trang", maxLines = 1, softWrap = false) }
                                 )
                                 if (state.totalPages >= 2) {
                                     FilterChip(
@@ -379,7 +432,7 @@ fun SplitScreen(
                                             // Cut in half
                                             splitViewModel.settingCutHalf()
                                         },
-                                        label = { Text("Chia làm đôi") }
+                                        label = { Text("Chia làm đôi", maxLines = 1, softWrap = false) }
                                     )
                                 }
                             }
@@ -392,7 +445,7 @@ fun SplitScreen(
                     }
 
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
+                        columns = GridCells.Fixed(gridColumns),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -419,27 +472,35 @@ fun SplitScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = color,
-                                                contentColor = Color.White
-                                            ) {
-                                                Text(
-                                                    text = "Phần ${partIndex + 1}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(
-                                                        horizontal = 8.dp,
-                                                        vertical = 2.dp
+                                            ProvideCappedFontScale(FontScaleDefaults.MAX_BADGE_FONT_SCALE) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = color,
+                                                    contentColor = Color.White
+                                                ) {
+                                                    Text(
+                                                        text = "Phần ${partIndex + 1}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        modifier = Modifier.padding(
+                                                            horizontal = 8.dp,
+                                                            vertical = 2.dp
+                                                        )
                                                     )
-                                                )
+                                                }
                                             }
+
+                                            Spacer(modifier = Modifier.width(4.dp))
 
                                             Text(
                                                 text = "Trang ${pageIndex + 1}",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
 
@@ -503,13 +564,17 @@ fun SplitScreen(
                                                 tint = if (isCutAfter) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = if (isCutAfter) "ĐIỂM TÁCH\n(Phần ${partIndex + 1} | Phần ${partIndex + 2})" else "+ Thêm điểm tách",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                textAlign = if (isCutAfter) TextAlign.Center else TextAlign.Left,
-                                                color = if (isCutAfter) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                            ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                                                Text(
+                                                    text = if (isCutAfter) "ĐIỂM TÁCH\n(Phần ${partIndex + 1} | Phần ${partIndex + 2})" else "+ Thêm điểm tách",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    color = if (isCutAfter) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
                                     }
                                 }

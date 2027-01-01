@@ -48,11 +48,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import website.lamnd.docforgepdf.core.share.ProjectShareEngine
 import website.lamnd.docforgepdf.core.ui.theme.FeatureTheme
+import website.lamnd.docforgepdf.core.ui.theme.FontScaleDefaults
+import website.lamnd.docforgepdf.core.ui.theme.ProvideCappedFontScale
 import website.lamnd.docforgepdf.ui.common.component.AppEmptyState
 import website.lamnd.docforgepdf.ui.common.component.LazyPdfPageImage
 import website.lamnd.docforgepdf.ui.common.dialog.AppErrorDialog
@@ -132,7 +135,16 @@ fun OrganizerScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Q/L trang PDF", fontWeight = FontWeight.Bold) },
+                title = {
+                    ProvideCappedFontScale(FontScaleDefaults.MAX_CHROME_FONT_SCALE) {
+                        Text(
+                            text = "Q/L trang PDF",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -207,7 +219,9 @@ fun OrganizerScreen(
                             text = "Tệp: ${state.originalFileName} (${state.pages.size} trang)",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = FeatureTheme.Organizer.primary
+                            color = FeatureTheme.Organizer.primary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -253,12 +267,17 @@ fun OrganizerScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = "${index + 1}",
-                                            color = Color.White,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                        ProvideCappedFontScale(FontScaleDefaults.MAX_BADGE_FONT_SCALE) {
+                                            Text(
+                                                text = "${index + 1}",
+                                                color = Color.White,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
                                         Row {
                                             IconButton(
                                                 onClick = {
